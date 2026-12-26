@@ -46,6 +46,15 @@
 .viewToggle { flex: none; }
 .newCompact { display: none !important; }
 
+/* Changes that could not be saved */
+.problem {
+  flex: none;
+  margin: 0;
+  padding: 0 calc(var(--page-inset) + var(--gutter)) 12px;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
 /* Content */
 .content {
   min-height: 0;
@@ -56,7 +65,7 @@
 }
 .state { height: 100%; justify-content: center; }
 @container (max-width: 560px) {
-  .header, .content { --gutter: 16px; }
+  .header, .problem, .content { --gutter: 16px; }
   .newWide { display: none !important; }
   .newCompact { display: inline-flex !important; }
   /* Phones: every control is a real 40px touch target, so header, toolbar and rows share one 40px rhythm. */

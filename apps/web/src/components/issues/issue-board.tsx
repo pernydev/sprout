@@ -6,7 +6,6 @@ import { Icon } from '@/components/ui/lib/icons'
 import { rowMotion } from '@/components/ui/row-motion'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
 import type { IssuePatch } from '@/lib/api/client'
-import { useUpdateListedIssue } from '@/lib/api/queries'
 import { formatDeadline } from '@/lib/dates'
 import type { Issue, IssueStatus } from '@/lib/types'
 import styles from './issue-board.module.css'
@@ -95,6 +94,7 @@ export function IssueBoard({
   issues,
   sort = 'priority',
   statuses = [],
+  onChange,
   onCreate,
 }: {
   issues: Issue[]
@@ -102,11 +102,11 @@ export function IssueBoard({
   sort?: IssueSort
   /** The statuses to show a column for; none means all of them. */
   statuses?: string[]
+  /** Called by a drop and by a card's buttons. The board can be gone before the change is saved, so the caller reports failures. */
+  onChange: (key: string, patch: IssuePatch) => void
   /** Called by a column's "+" button. */
   onCreate: (status: IssueStatus) => void
 }) {
-  // Up here, not in the cards: a card that changes column is a new one there, and would forget a failed change.
-  const update = useUpdateListedIssue()
   const [draggedKey, setDraggedKey] = useState<string | null>(null)
   const [over, setOver] = useState<IssueStatus | null>(null)
   const dragged = issues.find((issue) => issue.key === draggedKey)
@@ -131,7 +131,7 @@ export function IssueBoard({
       },
       onDrop: (event: DragEvent) => {
         event.preventDefault()
-        if (dragged.status !== status) update.mutate({ key: dragged.key, patch: { status } })
+        if (dragged.status !== status) onChange(dragged.key, { status })
         endDrag()
       },
     }
@@ -140,11 +140,6 @@ export function IssueBoard({
   const columns = ISSUE_STATUS_ORDER.filter((status) => statuses.length === 0 || statuses.includes(status))
   return (
     <div className={styles.wrap}>
-      {update.isError && (
-        <p role="alert" className={styles.problem}>
-          {update.variables.key} could not be changed. Check your connection, then try again.
-        </p>
-      )}
       <div className={styles.board}>
         {columns.map((status) => {
           const label = ISSUE_STATUS_LABEL[status]
@@ -176,7 +171,7 @@ export function IssueBoard({
                       key={issue.key}
                       issue={issue}
                       dragging={issue.key === draggedKey}
-                      onChange={(patch) => update.mutate({ key: issue.key, patch })}
+                      onChange={(patch) => onChange(issue.key, patch)}
                       onDragStart={() => setDraggedKey(issue.key)}
                       onDragEnd={endDrag}
                     />

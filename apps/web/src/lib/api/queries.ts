@@ -487,13 +487,24 @@ export function useUpdateListedIssue() {
       )
       return { previous }
     },
-    onError: (_error, _input, context) => {
-      for (const [queryKey, issues] of context?.previous ?? []) queryClient.setQueryData(queryKey, issues)
+    // Puts back only what this change touched, as other changes can have been made since.
+    onError: (_error, { key, patch }, context) => {
+      for (const [queryKey, before] of context?.previous ?? []) {
+        const was = before?.find((issue) => issue.key === key)
+        if (!was) continue
+        const undo: Partial<Issue> = Object.fromEntries(
+          Object.keys(patch).map((field) => [field, was[field as keyof Issue]]),
+        )
+        queryClient.setQueryData<Issue[]>(queryKey, (issues) =>
+          issues?.map((issue) => (issue.key === key ? { ...issue, ...undo } : issue)),
+        )
+      }
     },
     onSuccess: (issue) => queryClient.setQueryData(issueQuery(issue.key).queryKey, issue),
+    // Not waited for: a failure should be known at once, not after a refetch that may well fail too.
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
-      return queryClient.invalidateQueries(lists)
+      void queryClient.invalidateQueries(lists)
     },
   })
 }

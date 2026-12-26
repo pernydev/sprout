@@ -14,8 +14,8 @@ import { EmptyState } from '@/components/ui/empty-state/empty-state'
 import { Icon } from '@/components/ui/lib/icons'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group/toggle-group'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
-import type { Team } from '@/lib/api/client'
-import { issuesQuery } from '@/lib/api/queries'
+import type { IssuePatch, Team } from '@/lib/api/client'
+import { issuesQuery, useUpdateListedIssue } from '@/lib/api/queries'
 import type { IssueStatus } from '@/lib/types'
 import { CreateIssueDialog } from './create-issue-dialog'
 import { IssueBoard, IssueBoardLoading } from './issue-board'
@@ -23,6 +23,8 @@ import { IssueToolbar, useIssueFiltersInAddress } from './issue-filters'
 import { IssueList, IssueListLoading } from './issue-list'
 import type { IssueSearch } from './issue-search'
 import styles from './issues-page.module.css'
+
+const names = new Intl.ListFormat('en', { type: 'conjunction' })
 
 /** Every issue in the workspace, or in one team, as a list or a board, with search, filters and sorting. */
 export function IssuesPage({
@@ -40,6 +42,17 @@ export function IssuesPage({
   const issues = useQuery(issuesQuery(team?.id))
   const [creating, setCreating] = useState<{ status?: IssueStatus } | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const { mutateAsync: updateIssue } = useUpdateListedIssue()
+  /** The issues whose last change on the board could not be saved. */
+  const [failed, setFailed] = useState<string[]>([])
+
+  // Kept here, not in the board, which goes away when a change leaves no issue that matches the filters. Each change
+  // has its own promise, as the mutation itself only tells about the latest one.
+  function change(key: string, patch: IssuePatch) {
+    const others = (keys: string[]) => keys.filter((other) => other !== key)
+    setFailed(others)
+    updateIssue({ key, patch }).catch(() => setFailed((keys) => [...others(keys), key]))
+  }
 
   // "/" jumps to search, as on Projects.
   useEffect(() => {
@@ -132,6 +145,7 @@ export function IssuesPage({
         issues={filters.visible}
         sort={filters.sorting?.sort}
         statuses={filters.filters.statuses}
+        onChange={change}
         onCreate={(status) => setCreating({ status })}
       />
     )
@@ -182,6 +196,12 @@ export function IssuesPage({
       </header>
 
       <IssueToolbar issues={all} state={filters} searchLabel="Search issues" searchRef={searchRef} />
+
+      {failed.length > 0 && (
+        <p role="alert" className={styles.problem}>
+          {names.format(failed)} could not be changed. Check your connection, then try again.
+        </p>
+      )}
 
       <div className={styles.content}>{body}</div>
 
