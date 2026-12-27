@@ -76,6 +76,8 @@ Accounts, workspaces, teams, issues and notifications are saved in Postgres thro
 - [x] Team Projects page: the projects that belong to a team, with progress counted over that team's issues
   - A project belongs to the teams chosen for it, and to any team whose issue is added to it. Creating one from a team's tab starts it in that team.
 - [x] Project page (`/projects/<id>`): editable name, description, status, lead and target date, progress, and its issues
+- [x] Public projects (`/public/<id>`): an owner can let anyone on the internet read a project and its issues, if an administrator allows it ([docs/admin.md](docs/admin.md#public-projects))
+  - Still missing: filters on the public page, a list of public projects for administrators, readable addresses, link previews, more than 500 issues.
 - [x] Create project dialog
   - Still missing: renaming is possible but deleting is not; projects are addressed by id rather than a readable name; no project updates or milestones.
 
