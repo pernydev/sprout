@@ -1,8 +1,6 @@
 /** The rows as the API sent them, in memory. */
 import { type AnyRow, type Entity, type Rows, forEntities } from './rows'
 
-export type Tables = ReturnType<typeof createTables>
-
 export function createTables() {
   const tables = forEntities(() => new Map<string, AnyRow>())
   return {

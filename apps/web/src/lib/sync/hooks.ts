@@ -181,7 +181,6 @@ function useChange<TInput, TResult>(change: (changes: SyncChanges, input: TInput
       if (!running) throw new Error('Nobody is signed in.')
       return change(running.changes, input)
     },
-    networkMode: 'always',
   })
 }
 
