@@ -6,7 +6,7 @@ import { type Client, closeDatabase, createTeam, signUpInvited, signUpOwner } fr
 
 const { app } = await import('../app.ts')
 const { db, pool } = await import('../db/client.ts')
-const { labels, sessions, syncHeads } = await import('../db/schema.ts')
+const { labels, sessions, syncHeads, workspaceMembers } = await import('../db/schema.ts')
 const { stopStreams } = await import('../sync/hub.ts')
 
 after(closeDatabase)
@@ -113,7 +113,7 @@ describe('a stream', () => {
       ['viewer_changed', switching.client, `${switching.session.user.id}.${workspaceId}`, () => switching.client.post('/workspaces/switch', { workspaceId: switching.session.workspace.id })],
     ]
     for (const [reason, client, viewer, act] of cases) {
-      const { next } = await openStream(client, viewer, point)
+      const { next } = await openStream(client, viewer, await start(client, viewer))
       assert.equal((await next())?.event, 'change')
       await act()
       await change()
@@ -131,6 +131,19 @@ describe('a stream', () => {
       at = message?.data.to
     }
     await stays.close()
+  })
+
+  test('sends whoever may see something else from now on to begin anew', async () => {
+    const { owner, member, asOwner, asMember, start, memberId } = await setUp()
+    const [forOwner, forMember] = [await openStream(owner, asOwner, await start(owner, asOwner)), await openStream(member, asMember, await start(member, asMember))]
+    await Promise.all([forOwner.next(), forMember.next()])
+    await db.update(workspaceMembers).set({ role: 'owner' }).where(eq(workspaceMembers.userId, memberId))
+    assert.deepEqual((await forOwner.next())?.data.rows.member.map(({ id, role }: any) => [id, role]), [[memberId, 'owner']])
+    assert.deepEqual(await forMember.next(), { event: 'reset', data: { reset: true, schema: 1 } })
+    assert.equal(await forMember.next(), null)
+    const again = await openStream(member, asMember, await start(member, asMember))
+    assert.equal((await again.next())?.event, 'change')
+    await Promise.all([forOwner.close(), again.close()])
   })
 
   test('sends whoever it cannot tell to begin anew', async () => {

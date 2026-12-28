@@ -9,7 +9,7 @@ import pg from 'pg'
 import { db } from '../db/client.ts'
 import { sessions, syncHeads } from '../db/schema.ts'
 import { type Change, type Gone, type Point, RESET, type Reset, checkSessions, readBatch, readChange, showBatch, snapshot } from './changes.ts'
-import type { Viewer } from './entities.ts'
+import type { Person } from './entities.ts'
 
 /** For notifications that got lost, or that a pooler keeps from arriving. */
 const COMPARE_EVERY = 15_000
@@ -24,7 +24,7 @@ const MAX_STREAMS_PER_PERSON = 30
 export type Message = { event: 'change'; data: Change } | { event: 'reset'; data: Reset } | { event: 'gone'; data: { reason: Gone } } | { event: 'ping'; data: { version: number } }
 
 interface Watcher {
-  viewer: Viewer
+  person: Person
   sessionId: string
   version: number
   send: (message: Message) => Promise<void>
@@ -64,9 +64,9 @@ function deliver(watcher: Watcher, message: Message) {
 function leave(watcher: Watcher) {
   if (watcher.isOver) return
   watcher.isOver = true
-  const room = rooms.get(watcher.viewer.workspaceId)
+  const room = rooms.get(watcher.person.workspaceId)
   room?.watchers.delete(watcher)
-  closeIfEmpty(watcher.viewer.workspaceId)
+  closeIfEmpty(watcher.person.workspaceId)
   watcher.end()
 }
 
@@ -87,24 +87,27 @@ async function pump(workspaceId: string, room: Room) {
   if (watchers.length === 0) return
   const { batch, check } = await snapshot(async (tx) => ({
     batch: await readBatch(tx, workspaceId, room.version),
-    check: await checkSessions(tx, workspaceId, watchers.map(({ sessionId, viewer }) => ({ sessionId, userId: viewer.userId }))),
+    check: await checkSessions(tx, workspaceId, watchers.map(({ sessionId, person }) => ({ sessionId, userId: person.userId }))),
   }))
   room.checkedAt = Date.now()
   const canTell = batch !== null && batch.epoch === room.epoch
   for (const watcher of watchers) {
-    const { viewer, sessionId } = watcher
-    const now = check({ sessionId, userId: viewer.userId })
+    const now = check({ sessionId: watcher.sessionId, userId: watcher.person.userId })
     if ('gone' in now) {
       dismiss(watcher, { event: 'gone', data: { reason: now.gone } })
       continue
     }
-    viewer.role = now.role
     if (!canTell) {
       dismiss(watcher, { event: 'reset', data: RESET })
       continue
     }
     if (batch.to <= watcher.version) continue
-    deliver(watcher, { event: 'change', data: { ...showBatch(batch, viewer), from: watcher.version } })
+    const change = showBatch(batch, now.viewer, watcher.version)
+    if ('reset' in change) {
+      dismiss(watcher, { event: 'reset', data: change })
+      continue
+    }
+    deliver(watcher, { event: 'change', data: change })
     watcher.version = batch.to
   }
   if (canTell) room.version = batch.to
@@ -180,7 +183,7 @@ function start() {
   ]
 }
 
-const streamsOf = (userId: string) => [...rooms.values()].reduce((sum, { watchers }) => sum + [...watchers].filter(({ viewer }) => viewer.userId === userId).length, 0)
+const streamsOf = (userId: string) => [...rooms.values()].reduce((sum, { watchers }) => sum + [...watchers].filter(({ person }) => person.userId === userId).length, 0)
 
 /** Whether this process is about to end. */
 export const isClosing = () => isStopped
@@ -191,17 +194,18 @@ export const hasTooManyStreams = (userId: string) => streamsOf(userId) >= MAX_ST
  * Sends what changed since a version, and then whatever changes, until what this returns is called. `end` says that
  * nothing more will come.
  */
-export function watch(viewer: Viewer, sessionId: string, since: Point, send: Watcher['send'], end: () => void): () => void {
+export function watch(person: Person, sessionId: string, since: Point, send: Watcher['send'], end: () => void): () => void {
   start()
-  const { workspaceId } = viewer
-  const watcher: Watcher = { viewer, sessionId, version: since.version, send, end, waiting: 0, isOver: false }
+  const { workspaceId } = person
+  const watcher: Watcher = { person, sessionId, version: since.version, send, end, waiting: 0, isOver: false }
   const room = rooms.get(workspaceId) ?? { ...since, watchers: new Set(), joining: 0, busy: Promise.resolve(), isDue: false, checkedAt: Date.now() }
   rooms.set(workspaceId, room)
   room.joining++
   queue(room, async () => {
-    const change = await snapshot((tx) => readChange(tx, viewer, since))
+    const change = await snapshot((tx) => readChange(tx, person, since))
     if (watcher.isOver) return
     if (isStopped) return leave(watcher)
+    if (!change) return dismiss(watcher, { event: 'gone', data: { reason: 'left' } })
     if ('reset' in change) return dismiss(watcher, { event: 'reset', data: change })
     // Also if nothing changed, so that the browser hears at once that the stream works.
     deliver(watcher, { event: 'change', data: change })

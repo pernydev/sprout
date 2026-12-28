@@ -1,6 +1,6 @@
 /**
  * The rows web apps keep of a workspace. Each kind is read once for everybody, and then shown to one viewer. A row
- * only holds what the triggers of `drizzle/0034_sync.sql` notice a change of: see docs/sync.md.
+ * only holds what a trigger notices a change of: see docs/sync.md.
  */
 import { and, desc, eq, inArray, isNotNull, notInArray, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
@@ -32,12 +32,16 @@ import {
   workspaceMembers,
 } from '../db/schema.ts'
 
-/** Raise this when rows change their shape, so that saved copies are read anew. The web app has the same number. */
+/** Raise this when rows change their shape or `show` leaves out more or less, so that copies are read anew. The web app has the same number. */
 export const SYNC_SCHEMA = 1
 
-export interface Viewer {
+export interface Person {
   userId: string
   workspaceId: string
+}
+
+/** Someone with everything that decides what they may see. Only `readViewers` makes one. */
+export interface Viewer extends Person {
   role: Auth['role']
 }
 
@@ -60,7 +64,7 @@ interface Kind<T extends Loaded> {
   load: (database: Reader, workspaceId: string, ids: Ids) => Promise<T[]>
   /** What to read for a new copy, if that is not everything. */
   first?: (database: Reader, viewer: Viewer) => Promise<string[]>
-  /** Null if it is not for them. */
+  /** Null if it is not for them. It then leaves their copy, if it was there. */
   show: (loaded: T, viewer: Viewer) => object | null
 }
 
@@ -366,6 +370,21 @@ async function readRuns(database: Reader, ids: string[]) {
   )
 }
 
+/**
+ * What people are in a workspace. Has to be read in the same snapshot as the rows they are shown. Whatever is added
+ * here needs a trigger that touches `access` for everyone it changes.
+ */
+export async function readViewers(database: Reader, workspaceId: string, userIds: string[]) {
+  const found = await database
+    .select({ userId: workspaceMembers.userId, role: workspaceMembers.role })
+    .from(workspaceMembers)
+    .where(and(eq(workspaceMembers.workspaceId, workspaceId), inArray(workspaceMembers.userId, userIds)))
+  return new Map(found.map(({ userId, role }): [string, Viewer] => [userId, { userId, workspaceId, role }]))
+}
+
+/** Null if they are not in the workspace. */
+export const readViewer = async (database: Reader, { userId, workspaceId }: Person) => (await readViewers(database, workspaceId, [userId])).get(userId) ?? null
+
 /** A transaction has one connection, so its queries wait for each other anyway. */
 export async function inTurn<T extends readonly (() => PromiseLike<unknown>)[] | []>(reads: T) {
   const answers: unknown[] = []
@@ -377,4 +396,3 @@ export async function inTurn<T extends readonly (() => PromiseLike<unknown>)[] |
 export const KINDS = { team, status, label, member, project, issue, repository, pull, notification }
 export type Entity = keyof typeof KINDS
 export const ENTITIES = Object.keys(KINDS) as Entity[]
-export const isEntity = (value: string): value is Entity => value in KINDS

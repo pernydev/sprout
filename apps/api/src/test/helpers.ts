@@ -99,7 +99,7 @@ export function createClient() {
     const session = isJson && response.ok && /^\/(auth\/(sign|session)|workspaces\/switch|invites\/accept|account$)/.test(path) ? JSON.parse(text) : null
     if (session?.user && session.workspace) {
       workspaceId = session.workspace.id as string
-      await follow({ userId: session.user.id, workspaceId, role: session.role })
+      await follow({ userId: session.user.id, workspaceId })
     }
     if (workspaceId) await compareCopies(workspaceId, `${method} ${path}`)
     return {

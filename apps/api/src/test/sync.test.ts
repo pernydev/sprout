@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, describe, test } from 'node:test'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { type Client, closeDatabase, createClient, createTeam, signUpInvited, signUpOwner } from './helpers.ts'
 
 const { db } = await import('../db/client.ts')
@@ -10,6 +10,7 @@ const {
   projects, pullRequestActions, pullRequestIssues, pullRequests, repositories, syncChanges, syncHeads, teamMembers, users, workspaceMembers, workspaces,
 } = await import('../db/schema.ts')
 const { updateSettings } = await import('../settings.ts')
+const { showBatch } = await import('../sync/changes.ts')
 const { prune } = await import('../sync/prune.ts')
 
 after(closeDatabase)
@@ -238,6 +239,37 @@ describe('versions', () => {
     assert.equal([...seen].filter((name) => /^\d+-\d+$/.test(name)).length, 120)
   })
 
+  test('what is committed while a rename waits for its version is renamed, too', { timeout: 10_000 }, async () => {
+    const setup = await setUp()
+    const { workspaceId, memberId } = setup
+    let renaming: Promise<unknown> | undefined
+    const id = await db.transaction(async (tx) => {
+      const [project] = await tx.insert(projects).values({ workspaceId, name: 'Led', leadId: memberId }).returning()
+      await tx.execute(sql`set constraints all immediate`)
+      renaming = db.update(users).set({ name: 'Maxi' }).where(eq(users.id, memberId)).execute()
+      const isWaiting = sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`
+      while ((await db.execute(isWaiting)).rowCount === 0) await new Promise((resolve) => setTimeout(resolve, 5))
+      return project.id
+    })
+    await renaming
+    const [{ version }] = await db.select().from(syncHeads).where(eq(syncHeads.workspaceId, workspaceId))
+    const [change] = await db.select().from(syncChanges).where(eq(syncChanges.entityId, id))
+    assert.equal(change.version, version)
+  })
+
+  test('what is only for someone does not wait for a change to their account', async () => {
+    const { workspaceId, memberId } = await setUp()
+    // Nothing was ever said to them alone, as for those who joined before that was possible.
+    await db.delete(syncChanges).where(eq(syncChanges.userId, memberId))
+    await db.transaction(async (tx) => {
+      await tx.update(users).set({ email: `${randomUUID()}@example.com` }).where(eq(users.id, memberId))
+      await db.transaction(async (other) => {
+        await other.execute(sql`set local lock_timeout = '2s'`)
+        await other.update(workspaceMembers).set({ role: 'owner' }).where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, memberId)))
+      })
+    })
+  })
+
   test('changes of several workspaces at once do not wait for each other', async () => {
     const setups = [await setUp(), await setUp(), await setUp()]
     const everywhere = setups[0].ownerId
@@ -310,6 +342,43 @@ describe('reading', () => {
     assert.equal((await changes(owner, asOwner, later)).body.rows.label[0].name, 'New')
     await db.insert(labels).values(Array.from({ length: 5001 }, (_, index) => ({ workspaceId, name: `Label ${index}` })))
     assert.deepEqual((await changes(owner, asOwner, later)).body, reset)
+  })
+
+  test('begins anew for whoever may see something else than before, and for nobody else', async () => {
+    const setup = await setUp()
+    const { owner, member, asOwner, asMember, workspaceId, memberId } = setup
+    await addPullAndRun(setup)
+    const [ofOwner, ofMember] = [(await bootstrap(owner, asOwner)).body, (await bootstrap(member, asMember)).body]
+    const isMember = and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, memberId))
+    await db.update(workspaceMembers).set({ role: 'owner' }).where(isMember)
+    assert.deepEqual((await changes(member, asMember, ofMember)).body, { reset: true, schema: 1 })
+    const { rows } = (await changes(owner, asOwner, ofOwner)).body
+    assert.deepEqual(rows.member.map(({ id, role }: any) => [id, role]), [[memberId, 'owner']])
+    const asNewOwner = (await bootstrap(member, asMember)).body
+    assert.equal(asNewOwner.rows.repository[0].error, 'The token of olga@example.com is refused.')
+    assert.deepEqual((await changes(member, asMember, asNewOwner)).body.rows, {})
+
+    await db.delete(workspaceMembers).where(isMember)
+    await db.insert(workspaceMembers).values({ workspaceId, userId: memberId })
+    assert.deepEqual((await changes(member, asMember, asNewOwner)).body, { reset: true, schema: 1 })
+
+    const now = (await bootstrap(owner, asOwner)).body
+    await db.execute(sql`select sync_touch(${workspaceId}, 'access', ${workspaceId}, false)`)
+    for (const [client, viewer] of [[owner, asOwner], [member, asMember]] as const) assert.deepEqual((await changes(client, viewer, now)).body, { reset: true, schema: 1 })
+  })
+
+  test('what changed and may not be seen leaves the copy, unless it was only ever for someone else', () => {
+    const row = { id: 'n', userId: 'them', type: 'comment' }
+    const batchFor = (userId: string | null) => ({
+      ...{ from: 1, to: 3, epoch: randomUUID() },
+      changes: [{ entity: 'notification', id: row.id, userId, version: 2 }],
+      loaded: { notification: new Map([[row.id, row]]) },
+    })
+    const viewer = { userId: 'me', workspaceId: 'w', role: 'member' as const }
+    const nothing = { to: 3, rows: {}, touched: {} }
+    assert.deepEqual(showBatch(batchFor(null), viewer), { ...nothing, from: 1, deleted: { notification: ['n'] } })
+    assert.deepEqual(showBatch(batchFor('them'), viewer), { ...nothing, from: 1, deleted: {} })
+    assert.deepEqual(showBatch(batchFor(null), viewer, 2), { ...nothing, from: 2, deleted: {} })
   })
 
   test('only owners are told what is wrong with a repository', async () => {

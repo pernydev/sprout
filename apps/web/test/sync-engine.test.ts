@@ -305,13 +305,33 @@ describe('starting over', () => {
       }
       await settle()
       assert.deepEqual(tab.done().filter((one) => !one.startsWith('changes')), ['close', 'bootstrap'])
-      assert.deepEqual([tab.state()[0], tab.titles()], ['ready', ['Issue 1']])
+      assert.deepEqual([tab.state()[0], tab.titles(), tab.engine.isBehind()], ['ready', ['Issue 1'], true])
       answer.keep(everything({ issue: [issue('2')] }, { version: 3, epoch: 'second' }))
       await settle()
       assert.deepEqual([tab.titles(), tab.copy.position(), tab.done()], [['Issue 2'], { version: 3, epoch: 'second' }, ['stream 3']])
+      assert.equal(tab.engine.isBehind(), false)
       // Versions of the earlier epoch mean nothing any more.
       old.send('change', change(2, 90, 'Old epoch'))
       assert.deepEqual(tab.titles(), ['Issue 2'])
+    })
+  }
+
+  for (const [what, late] of [['a reset as well', { reset: true, schema: 1 }], ['from before it', change(10, 11)]] as const) {
+    test(`a reset while changes are being read, whose answer is ${what}: reads everything once, and nothing failed`, async () => {
+      const tab = open()
+      await tab.start()
+      tab.done()
+      const [changes, all] = [promise<object>(), promise<object>()]
+      tab.on.changes = () => changes.kept
+      tab.on.bootstrap = () => all.kept
+      tab.stream().send('ping', { version: 11 })
+      tab.stream().send('reset', { reset: true, schema: 1 })
+      changes.keep(late)
+      await settle()
+      assert.deepEqual([tab.engine.status().error, tab.engine.isBehind(), tab.done()], [null, true, ['changes 10', 'close', 'bootstrap']])
+      all.keep(everything({ issue: [issue('2')] }, { version: 12 }))
+      await settle()
+      assert.deepEqual([tab.titles(), tab.engine.isBehind(), tab.done()], [['Issue 2'], false, ['stream 12']])
     })
   }
 

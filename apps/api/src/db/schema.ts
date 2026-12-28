@@ -1220,8 +1220,8 @@ export const syncChanges = pgTable(
     /** The kind of item, such as `issue`. See `sync/entities.ts`. */
     entity: text().notNull(),
     entityId: uuid().notNull(),
-    /** Set if only this person may hear of it. */
-    userId: uuid().references(() => users.id, { onDelete: 'cascade' }),
+    /** Set if only this person may hear of it. Not a reference: checking that would lock their account after `syncHeads`. */
+    userId: uuid(),
     version: bigint({ mode: 'number' }).notNull(),
     deleted: boolean().notNull(),
     changedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

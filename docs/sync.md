@@ -19,7 +19,7 @@ An issue's description and timeline, and the top of a pull request's page, are r
 
 ## How a change is noticed
 
-`apps/api/drizzle/0034_sync.sql` adds two tables and the triggers that fill them.
+`apps/api/drizzle/0034_sync.sql` adds two tables and the triggers that fill them. `0035_sync_access.sql` replaces some of them.
 
 - `sync_heads` has one row for each workspace, with its `version`. Every transaction that changes something synced raises it by one.
 - `sync_changes` has one row for each item that ever changed, with the version of its latest change. It points at the item and holds nothing of it, so it does not grow with every edit. A deleted item keeps its row for 30 days, marked as deleted. `pruned_to` in `sync_heads` is the highest version that was removed.
@@ -38,8 +38,29 @@ A transaction that changes several workspaces has to take those locks in a fixed
 - A new column of a synced table needs nothing: triggers fire for every column that they do not name as noise.
 - A column that changes all the time and is not synced, such as when a repository was last read, belongs in the list of noise of its trigger.
 - Something new in a row that comes from another table needs a trigger on that table.
+- A trigger that reads other rows to find out what to touch, or whether to, locks `sync_heads` before that, in a statement of its own, as `sync_user` does. It would miss what someone else commits while it waits for that lock. Only where nobody can change those rows meanwhile is there no need to.
 
-Forgetting this fails the API's tests. While they run, a stand-in for the web app follows every workspace, and after each request its copy has to equal one that was read from scratch.
+Forgetting this, apart from the lock, fails the API's tests. While they run, a stand-in for the web app follows every workspace, and after each request its copy has to equal one that was read from scratch.
+
+### Who may see what
+
+**A copy at version 42 is exactly what its viewer may see at version 42.** Three things keep that true:
+
+- `show` in `entities.ts` decides what of a row a viewer gets, or that they get none of it. It goes by the `Viewer`, which `readViewers` reads in the same snapshot as the rows, and never by what the request was signed in with.
+- A row that changed and is not shown is sent as deleted, so it leaves the copies of those who could see it before. Everyone else hears its id and when it changed, but nothing of it. A row with a `user_id` in `sync_changes` is only mentioned to that person.
+- When what a person may see changes, but the rows do not, a trigger touches `access` for them: `sync_touch(workspace, 'access', person, false, person)`, or `sync_touch(workspace, 'access', workspace, false)` for everyone in it. Whoever has a copy from before that is sent a `reset`, and reads everything again. Today that is a new role, and joining the workspace again.
+
+A new rule, such as teams that only some can see, needs all of these:
+
+1. What it goes by in `Viewer` and `readViewers`, such as the ids of the teams someone may see.
+2. The check in `show` of every kind it affects, for the row and for the ids in it, such as a project's `teamIds`. `first` has to leave out the same rows, so that they do not take up its limit.
+3. A trigger on what `Viewer` is read from, which touches `access` for everyone it changes for. When a team becomes private, that is everyone in the workspace, and all of them read everything at once. A team that is created or deleted needs none, as its rows are sent anyway.
+4. A trigger on what `load` reads from other tables for the check, which touches the row, such as when the issue of a notification has another team.
+5. Another `SYNC_SCHEMA`, in the API and in the web app. Copies made without the rule are then read anew. Nothing else would correct them.
+
+The rule about locking above holds for the triggers of 3 and 4. Forgetting 3 or 4 fails the tests as well, wherever a test changes who may see something. This covers only the copy. Every other endpoint has to check for itself, and one that takes a whole list of ids has to keep those that the person cannot see.
+
+A browser that is closed or offline keeps what it saved until it has asked again.
 
 ## Endpoints
 
@@ -63,7 +84,7 @@ What changed after that version.
 
 Entities without changes are left out. Rows are whole and as they are at version `to`, so applying an answer twice does no harm. A client applies one only if `from` is not above the version it has.
 
-It answers `{ "reset": true, "schema": 1 }` if it cannot tell: `since` is older than what was removed or newer than the workspace, too much has changed, or `epoch` or `schema` is another one. The client then reads everything again.
+It answers `{ "reset": true, "schema": 1 }` if it cannot tell: `since` is older than what was removed or newer than the workspace, too much has changed, the person may see something else than they could then, or `epoch` or `schema` is another one. The client then reads everything again.
 
 ### `GET /api/sync/stream?since=41&epoch=…&schema=1&viewer=…`
 
@@ -112,7 +133,7 @@ interface Rows {
 
 Times are ISO 8601, dates `YYYY-MM-DD`, and whatever has no type above is a string. The `status` of an issue is the category of the one that `statusId` names. `excerpt` is the start of a comment. `isRead` says whether a repository's pull requests have been read for the first time. Its `error` is only spelled out for owners.
 
-When a `repository` is deleted, so are its pull requests, which are not mentioned one by one. Clients drop them.
+When a `repository` is deleted, so are its pull requests, which need not be mentioned one by one. Clients drop them.
 
 ## In the API
 

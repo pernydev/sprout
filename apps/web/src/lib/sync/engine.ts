@@ -194,17 +194,19 @@ export function createEngine(copy: Copy, saved: Saved, outside: Outside) {
   }
 
   function startOver() {
+    // The stream and an answer that was under way can both say so.
+    if (!mustReadAll) resets++
     mustReadAll = true
-    resets++
+    isBehind = true
     closeStream()
   }
 
   function succeed() {
     losses = 0
     const wasBehind = isBehind
-    isBehind = false
+    isBehind = mustReadAll
     setStatus({ state: 'ready', error: null, isLive: true })
-    if (wasBehind) outside.onStatus()
+    if (wasBehind && !isBehind) outside.onStatus()
     return true
   }
 

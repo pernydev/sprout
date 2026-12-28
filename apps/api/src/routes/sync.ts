@@ -6,7 +6,7 @@ import { VIEWER_HEADER, requireShownViewer, viewerChanged, viewerOf } from '../a
 import { type AppEnv, type Auth, requireSession } from '../auth.ts'
 import { ApiError } from '../http.ts'
 import { type Point, RESET, readAll, readChange, snapshot } from '../sync/changes.ts'
-import { SYNC_SCHEMA, type Viewer } from '../sync/entities.ts'
+import { type Person, SYNC_SCHEMA } from '../sync/entities.ts'
 import { type Message, hasTooManyStreams, isClosing, watch } from '../sync/hub.ts'
 
 const pointQuery = z.object({
@@ -23,7 +23,13 @@ function readPoint(c: Context<AppEnv>): Point | null {
   return schema === SYNC_SCHEMA ? { version: since, epoch } : null
 }
 
-const toViewer = ({ user, workspace, role }: Auth): Viewer => ({ userId: user.id, workspaceId: workspace.id, role })
+const toPerson = ({ user, workspace }: Auth): Person => ({ userId: user.id, workspaceId: workspace.id })
+
+/** Nothing if they left the workspace since the request came in. */
+function orGone<T>(answer: T | null): T {
+  if (answer === null) throw viewerChanged()
+  return answer
+}
 
 const asText = ({ event, data }: Message) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 
@@ -35,11 +41,11 @@ export const syncRoutes = new Hono<AppEnv>()
     await next()
   })
 
-  .get('/bootstrap', requireShownViewer, async (c) => c.json(await snapshot((tx) => readAll(tx, toViewer(c.var.auth)))))
+  .get('/bootstrap', requireShownViewer, async (c) => c.json(orGone(await snapshot((tx) => readAll(tx, toPerson(c.var.auth))))))
 
   .get('/changes', requireShownViewer, async (c) => {
     const point = readPoint(c)
-    return c.json(point ? await snapshot((tx) => readChange(tx, toViewer(c.var.auth), point)) : RESET)
+    return c.json(point ? orGone(await snapshot((tx) => readChange(tx, toPerson(c.var.auth), point))) : RESET)
   })
 
   /** An `EventSource` cannot send headers, so the address says whom the page shows. */
@@ -59,6 +65,6 @@ export const syncRoutes = new Hono<AppEnv>()
     return stream(c, async (out) => {
       const send = async (message: Message) => void (await out.write(asText(message)))
       if (!point) return send({ event: 'reset', data: RESET })
-      await new Promise<void>((resolve) => out.onAbort(watch(toViewer(auth), sessionId, point, send, resolve)))
+      await new Promise<void>((resolve) => out.onAbort(watch(toPerson(auth), sessionId, point, send, resolve)))
     })
   })
