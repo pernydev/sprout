@@ -42,19 +42,33 @@ export class NotFoundError extends ApiError {}
 /** The session is missing or has expired. */
 export class UnauthorizedError extends ApiError {}
 
+/** There is no connection to Sprout. */
+export class ConnectionError extends Error {}
+
 /** The server's message when it is one meant for the user, otherwise a generic one. */
 export const messageOf = (error: unknown, fallback: string) =>
-  error instanceof ApiError && error.status < 500 && error.status !== 401 ? error.message : fallback
+  error instanceof ConnectionError || (error instanceof ApiError && error.status < 500 && error.status !== 401) ? error.message : fallback
 
-/** Calls one endpoint. Also used by `pull-requests.ts`, which holds that feature's endpoints. */
-export async function request<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+/**
+ * Calls one endpoint. Also used by `pull-requests.ts`, which holds that feature's endpoints, and by `lib/sync`.
+ * `onHeaders` gets the headers of an answer that is a success.
+ */
+export async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+  { signal, onHeaders }: { signal?: AbortSignal; onHeaders?: (headers: Headers) => void } = {},
+): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
     headers: body === undefined ? headers : { 'Content-Type': 'application/json', ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   })
 
   if (response.ok) {
+    onHeaders?.(response.headers)
     return response.status === 204 ? (undefined as T) : ((await response.json()) as T)
   }
 
@@ -71,14 +85,29 @@ export async function request<T>(method: string, path: string, body?: unknown, h
 
 const segment = encodeURIComponent
 
-/** Sends a file to wherever the API says, which can be a bucket. Returns the ID to attach it with. */
+const UPLOAD_PATIENCE = 600_000
+
+/** Sends a file to wherever the API says, which can be a bucket. */
+export async function uploadFile(uploadUrl: string, file: File) {
+  const failure = `${file.name} could not be uploaded.`
+  const response = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+    signal: AbortSignal.timeout(UPLOAD_PATIENCE),
+  }).catch((cause: unknown) => {
+    throw new ConnectionError(failure, { cause })
+  })
+  if (!response.ok) throw new ApiError(response.status, 'upload_failed', failure)
+}
+
+/** Returns the ID to attach a file with. */
 async function uploadAttachment(issueKey: string, file: File) {
   const { id, uploadUrl } = await request<{ id: string; uploadUrl: string }>('POST', `/issues/${segment(issueKey)}/attachments`, {
     name: file.name,
     size: file.size,
   })
-  const response = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: file })
-  if (!response.ok) throw new ApiError(response.status, 'upload_failed', `${file.name} could not be uploaded.`)
+  await uploadFile(uploadUrl, file)
   return id
 }
 
@@ -460,7 +489,7 @@ export interface ProjectInput {
   teamIds?: string[]
 }
 
-const toProjectBody = ({ lead, ...rest }: Partial<ProjectInput>) => ({
+export const toProjectBody = ({ lead, ...rest }: Partial<ProjectInput>) => ({
   ...rest,
   ...(lead === undefined ? {} : { leadId: lead?.id ?? null }),
 })
@@ -637,7 +666,7 @@ interface WireEvent extends WireReply {
   replies: WireReply[]
 }
 
-type WireIssue = Omit<Issue, 'activity' | 'subIssues' | 'linkedPullRequests' | 'blockedBy' | 'blocking' | 'related'> & {
+export type WireIssue = Omit<Issue, 'activity' | 'subIssues' | 'linkedPullRequests' | 'blockedBy' | 'blocking' | 'related'> & {
   /** These are present on a single issue; omitted from lists. */
   activity?: WireEvent[]
   subIssues?: SubIssue[]
@@ -671,9 +700,9 @@ const DAY = 24 * HOUR
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 
 /** "now", "12m", "3h", "5d", then a date once it is more than a month old. */
-export function relativeTime(iso: string) {
+export function relativeTime(iso: string, now = Date.now()) {
   const then = new Date(iso)
-  const elapsed = Date.now() - then.getTime()
+  const elapsed = now - then.getTime()
   if (elapsed < MINUTE) return 'now'
   if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)}m`
   if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)}h`
@@ -688,7 +717,7 @@ export function timeInWords(time: string) {
 }
 
 /** An agent acts for the person who started it, and is never shown as them. */
-function toAuthor({ actor, agentRunId, isAgent = Boolean(agentRunId) }: WireAuthor) {
+export function toAuthor({ actor, agentRunId, isAgent = Boolean(agentRunId) }: WireAuthor) {
   const name = actor?.name ?? 'Someone'
   return { actor: isAgent ? `Agent for ${name}` : name, isAgent, agentRunId: agentRunId ?? undefined }
 }
@@ -713,8 +742,9 @@ function toEvent(event: WireEvent): ActivityEvent {
   }
 }
 
-function toIssue(issue: WireIssue): Issue {
+export function toIssue(issue: WireIssue): Issue {
   return {
+    id: issue.id,
     key: issue.key,
     teamId: issue.teamId,
     title: issue.title,
@@ -744,7 +774,7 @@ function toIssue(issue: WireIssue): Issue {
 }
 
 /** The API takes ids where the UI holds `{ id, name }` objects or what a status looks like, and the key of the parent. */
-function toIssueBody({
+export function toIssueBody({
   assignee,
   project,
   labels,

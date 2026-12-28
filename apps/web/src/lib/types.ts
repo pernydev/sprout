@@ -28,6 +28,8 @@ export type IssuePriority = 'none' | 'urgent' | 'high' | 'medium' | 'low'
 
 /** A pointer to another issue, with just enough to show it in a list. */
 export interface IssueRef {
+  /** Left out where only the key is known, and on public pages. */
+  id?: string
   key: string
   title: string
   status: IssueStatus
@@ -51,6 +53,7 @@ export interface PullRequestRef {
 }
 
 export interface Issue {
+  id: string
   key: string
   title: string
   description: string

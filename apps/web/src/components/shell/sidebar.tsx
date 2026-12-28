@@ -35,6 +35,7 @@ import {
 } from '@/lib/api/queries'
 import { shownRepositoriesQuery } from '@/lib/api/pull-requests'
 import { useSession } from '@/lib/session'
+import { sync } from '@/lib/sync/browser'
 import styles from './sidebar.module.css'
 
 export type NavKey = 'inbox' | 'issues' | 'projects' | 'pull-requests'
@@ -182,6 +183,7 @@ function AccountMenu() {
   if (!session) return null
 
   async function logOut() {
+    void sync.leave()
     // Even if the request fails, carry on: the visitor asked to leave this account.
     await api.signOut().catch(() => {})
     queryClient.clear()

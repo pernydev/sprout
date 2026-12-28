@@ -13,6 +13,12 @@ export interface HostUser {
   name: string
 }
 
+/** Someone's own account at a code host, by which their pull requests are recognised. */
+export interface HostAccount {
+  integrationId: string
+  accountId: string
+}
+
 export interface ShownRepository {
   id: string
   name: string
@@ -288,7 +294,7 @@ export const pullApi = {
       'GET',
       `/pull-requests?view=${view}&state=${states.join(',')}`,
     ),
-  account: () => request<{ hasAccount: boolean }>('GET', '/pull-requests/account'),
+  account: () => request<{ hasAccount: boolean; accounts: HostAccount[] }>('GET', '/pull-requests/account'),
   find: (url: string) => request<{ id: string }>('GET', `/pull-requests/find?url=${encodeURIComponent(url)}`),
   get: (id: string) => request<PullRequest>('GET', path(id)),
   sync: (id: string) => request<PullRequest>('POST', path(id, '/sync'), {}),
