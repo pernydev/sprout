@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Icon } from '@/components/ui/lib/icons'
 import { NONE, type MenuOption } from '@/components/ui/option-menu'
 import type { IssuePatch } from '@/lib/api/client'
-import { formatDeadline, toISODate } from '@/lib/dates'
+import { formatDeadline, shiftMonths, toISODate } from '@/lib/dates'
 import { useSession } from '@/lib/session'
 import { useLabels, useMembers, useProjects, useStatuses } from '@/lib/sync'
 import type { Issue, IssuePriority, Named } from '@/lib/types'
@@ -36,7 +36,7 @@ function deadlineOptions(): MenuOption[] {
     ['End of this week', inDays((12 - today.getDay()) % 7)],
     ['Next Monday', inDays(((8 - today.getDay()) % 7) || 7)],
     ['In two weeks', inDays(14)],
-    ['In a month', new Date(today.getFullYear(), today.getMonth() + 1, today.getDate())],
+    ['In a month', shiftMonths(today, 1)],
   ]
   const seen = new Set<string>()
   return [

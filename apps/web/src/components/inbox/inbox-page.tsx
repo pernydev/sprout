@@ -172,11 +172,13 @@ export function InboxPage() {
 
   function deleteAllRead() {
     deleteNotifications.mutate('read')
+    rememberFinal('Deleted notifications cannot be brought back.')
     if (selected?.read) select(null)
   }
 
   function deleteAll() {
     deleteNotifications.mutate('all')
+    rememberFinal('Deleted notifications cannot be brought back.')
     select(null)
     setConfirmingDeleteAll(false)
   }

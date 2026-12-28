@@ -211,7 +211,7 @@ function CreateIssueForm({
       showNote(`${issue.key} created.`, {
         label: 'Open',
         run: () => {
-          onDone()
+          if (!refused) onDone()
           void navigate({ to: '/issues/$issueKey', params: { issueKey: issue.key } })
         },
       })
