@@ -589,7 +589,7 @@ export interface AgentAccounts {
 /** One entry in the inbox about an issue. */
 export interface IssueNotification {
   id: string
-  type: 'assignment' | 'comment' | 'status'
+  type: 'assignment' | 'mention' | 'comment' | 'status'
   read: boolean
   /** Short relative time, e.g. "12m". */
   time: string
@@ -597,6 +597,8 @@ export interface IssueNotification {
   actor: string
   /** Set if an agent did it for someone: its run. */
   agentRunId: string | null
+  /** The entry in the issue's activity that it is about. */
+  eventId: string
   /** For comments: whether it was a reply to a comment. */
   isReply: boolean
   /** For status changes: the new status's name. */

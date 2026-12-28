@@ -155,7 +155,7 @@ function ProfileForm({ profile }: { profile: ProfileData }) {
         autoCapitalize="none"
         spellCheck={false}
         placeholder="e.g. sam.smith"
-        hint="A short handle that is yours alone. Optional."
+        hint="People mention you with it, as in @sam.smith. Optional."
         error={usernameTaken ? update.error.message : submitted ? errors.username : undefined}
       />
       <Field

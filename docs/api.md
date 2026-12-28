@@ -121,6 +121,10 @@ A token acts as its owner in the workspace it was created in. Requests made with
 | `PUT <uploadUrl>` | Send the file itself, with the content type `application/octet-stream`. If the address starts with `/api`, it needs the session or token like any other. Otherwise it is one in a bucket that works for five minutes, and must not get them. A file that no comment names within a day is removed |
 | `GET /issues/:key/attachments/:id` | One attached file, or a redirect to it. Its address is the `url` of an entry in a comment's `attachments`, which is null for those from before files were kept |
 
+#### Mentions
+
+`@username` in a comment, or in the description of an issue, mentions the member with that username and notifies them. Those between backticks or in a fenced block of code do not count, and neither do people outside the workspace. When a description changes, only those it did not mention before are notified. The `activity` then has an entry `mentioned`, with their usernames as the `target`.
+
 #### Sub-issues
 
 A sub-issue is an ordinary issue with a parent, which can be in another team of the same workspace. There is only one level. A `parentKey` is refused with 400 if:
@@ -140,7 +144,7 @@ Anyone can read these, without a session. They are the only thing that a visitor
 | `GET /public/projects/:id` | The project with its lead, teams and progress, and up to 500 of its issues, open ones first. `truncated` says if there are more |
 | `GET /public/projects/:id/issues/:key` | One issue with its description, activity, comments and linked pull requests. Those in private repositories are left out, and so are those that only mention the issue, unless they were merged or opened with an account that is connected to the workspace. `isAgent` marks what an agent did for the `actor` |
 
-People are shown by name only. Parents and sub-issues are left out, also from the `activity`, as they can be outside the project.
+People are shown by name only. Parents and sub-issues are left out, also from the `activity`, as they can be outside the project. So are the entries about [mentions](#mentions).
 
 ### Pull requests
 
@@ -213,7 +217,7 @@ Every request here needs the header `X-Sprout-Viewer: <user id>.<workspace id>`:
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /notifications` | The signed-in user's inbox, newest first. `agentRunId` is set if an agent did it for the `actor`. With `?include=pull_requests` also those about pull requests, which have `pullRequest` and `event` instead of `issue`, and with `?include=pull_requests,agents` those about agents' runs you started, which have `run` and `event` (`finished`, `failed` or `needs_you`) |
+| `GET /notifications` | The signed-in user's inbox, newest first. The `type` of those about issues is `assignment`, `mention`, `comment` or `status`, and `eventId` is the entry in the issue's `activity` that it is about. `agentRunId` is set if an agent did it for the `actor`. With `?include=pull_requests` also those about pull requests, which have `pullRequest` and `event` instead of `issue`, and with `?include=pull_requests,agents` those about agents' runs you started, which have `run` and `event` (`finished`, `failed` or `needs_you`) |
 | `PATCH /notifications/:id` | Mark one read or unread |
 | `POST /notifications/read-all` | Mark all read |
 | `DELETE /notifications/:id` | Delete one |
