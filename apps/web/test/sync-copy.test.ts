@@ -214,7 +214,7 @@ describe('what pages are shown', () => {
     const ref = (id: string) => ({ id, repository: 'acme/web', number: 1, title: `Pull ${id}`, state: 'open', checksState: 'none' })
     const read = { id: '1', description: 'Text', activity: [{ id: 'c', type: 'commented', actor: 'Ben', isAgent: false, time: '1d', body: 'Hi', replies: [] }], linkedPullRequests: [ref('known'), ref('unlinked'), ref('old')] }
     const pending = { comments: [{ id: 'x', body: 'New', attachments: [] }, { id: 'y', body: 'Reply', attachments: [], parentId: 'c' }] }
-    const shown = withDetail(views.issue('1'), read, pending, { me: 'Ada', isCopied: (id: string) => copy.get('pull', id) !== undefined })
+    const shown = withDetail(views.issue('1'), read, pending, { me: 'Ada', isNew: false, isCopied: (id: string) => copy.get('pull', id) !== undefined })
     assert.deepEqual(shown.linkedPullRequests.map(({ id, state }: any) => [id, state]), [['new', 'open'], ['known', 'merged'], ['old', 'open']])
     assert.deepEqual(shown.activity.map(({ body, actor }: any) => [body, actor]), [['Hi', 'Ben'], ['New', 'Ada']])
     assert.deepEqual(shown.activity[0].replies.map(({ body }: any) => body), ['Reply'])
@@ -222,6 +222,8 @@ describe('what pages are shown', () => {
     assert.deepEqual(shown.activity.map(({ isUnsaved }: any) => isUnsaved === true), [false, true])
     assert.equal(shown.description, 'Text')
     assert.equal(read.activity[0].replies.length, 0)
+    const activityOf = (isNew: boolean) => withDetail(views.issue('1'), undefined, undefined, { me: 'Ada', isNew, isCopied: () => false }).activity.map(({ type, actor }: any) => [type, actor])
+    assert.deepEqual([activityOf(true), activityOf(false)], [[['created', 'Ada']], []])
   })
 })
 

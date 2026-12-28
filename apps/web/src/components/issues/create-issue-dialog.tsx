@@ -1,6 +1,6 @@
 import { ArrowDown01Icon, Folder01Icon, Globe02Icon } from '@hugeicons/core-free-icons'
-import { useNavigate } from '@tanstack/react-router'
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useNavigate, useRouter } from '@tanstack/react-router'
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { MentionMenu } from '@/components/markdown/mention-menu'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import { Button } from '@/components/ui/button/button'
@@ -120,6 +120,9 @@ function CreateIssueForm({
   const written = refused?.draft
   // Always the same, so that sending it again never makes a second one.
   const [id] = useState(() => written?.id ?? newIssueId())
+  const router = useRouter()
+  // The code of its page, which otherwise only starts loading once the dialog is gone.
+  useEffect(() => void router.preloadRoute({ to: '/issues/$issueKey', params: { issueKey: id } }), [router, id])
   const [error, setError] = useState(refused?.error ?? null)
   const isSending = useRef(false)
   const [title, setTitle] = useState(written?.title ?? '')

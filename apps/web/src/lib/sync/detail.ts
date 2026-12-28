@@ -18,10 +18,11 @@ export function withDetail(
   issue: SyncedIssue,
   read: Issue | undefined,
   pending: PendingText | undefined,
-  { me, isCopied }: { me: string; isCopied: (pullId: string) => boolean },
+  { me, isNew, isCopied }: { me: string; isNew: boolean; isCopied: (pullId: string) => boolean },
 ): SyncedIssue {
   const written = (pending?.comments ?? []).map(({ parentId, ...comment }) => ({ parentId, event: { ...comment, actor: me, isAgent: false, time: 'now' } }))
-  const activity = (read?.activity ?? []).map((event): ActivityEvent => {
+  const created: ActivityEvent = { id: 'created', type: 'created', actor: me, isAgent: false, time: 'now', replies: [] }
+  const activity = (read?.activity ?? (isNew ? [created] : [])).map((event): ActivityEvent => {
     const replies = written.flatMap(({ parentId, event: reply }) => (parentId === event.id ? reply : []))
     return replies.length > 0 ? { ...event, replies: [...(event.replies ?? []), ...replies] } : event
   })

@@ -80,8 +80,8 @@ export function useIssueDetail(keyOrId: string): IssueDetail {
   // Its guessed key can be that of another one.
   const read = !isNew && data?.id === id ? data : undefined
   const shown = useMemo(
-    () => issue && withDetail(issue, read, written, { me, isCopied: (pullId) => sync.running()?.copy.get('pull', pullId) !== undefined }),
-    [issue, read, written, me],
+    () => issue && withDetail(issue, read, written, { me, isNew, isCopied: (pullId) => sync.running()?.copy.get('pull', pullId) !== undefined }),
+    [issue, read, written, me, isNew],
   )
   const isRead = isNew || read !== undefined
   return useMemo(

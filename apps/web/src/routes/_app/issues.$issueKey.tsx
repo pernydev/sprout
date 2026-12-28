@@ -5,9 +5,9 @@ import { useOpenedIssue } from '@/components/issues/use-opened-issue'
 import { issueQuery } from '@/lib/api/queries'
 
 export const Route = createFileRoute('/_app/issues/$issueKey')({
-  // Its description and timeline. By its id, it may not have been created yet.
-  loader: ({ context, params, preload }) => {
-    if (!preload && !isIssueId(params.issueKey)) void context.queryClient.prefetchQuery(issueQuery(params.issueKey))
+  // Its description and timeline, also while a link to it is only hovered. By its id, it may not have been created yet.
+  loader: ({ context, params }) => {
+    if (!isIssueId(params.issueKey)) void context.queryClient.prefetchQuery(issueQuery(params.issueKey))
   },
   component: Page,
 })
