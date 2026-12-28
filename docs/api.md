@@ -103,6 +103,9 @@ A token acts as its owner in the workspace it was created in. Requests made with
 | Method and path | Purpose |
 | --- | --- |
 | `GET /teams`, `POST /teams`, `POST /teams/:id/join` | List, create and join teams. Creating takes a `name` and a `key`: the team's ID, 2 to 10 letters and digits, unique in the workspace |
+| `PATCH /teams/:id` | Change a team's `name`, `icon` or `color` (a hex colour, such as `#22d3ee`). The icon is `terminal`, `palette`, `flame`, `lifebuoy`, `coin`, `settings` or `flag`, one emoji, or a `data:` URL (PNG, JPEG or WebP, up to 40 KB). Its `key` cannot be changed |
+| `GET /teams/:id/members` | Who is in a team |
+| `PUT /teams/:id/members/:userId`, `DELETE /teams/:id/members/:userId` | Add someone from the workspace to a team, or take them out. With your own ID, `DELETE` leaves the team. Issues stay assigned to whoever leaves |
 | `GET /labels`, `POST /labels` | List and create labels |
 | `GET /projects?teamId=` | List projects with their lead, teams and progress (`issueCount`, `doneCount`). With `teamId`: only projects that belong to that team or have issues in it, counting only its issues |
 | `POST /projects` | Create a project: `name`, and optionally `description`, `status`, `leadId`, `targetDate`, `teamIds` |

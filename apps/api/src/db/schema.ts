@@ -395,6 +395,7 @@ export const teams = pgTable(
      * the workspace. It prefixes issue keys (`ENG` in `ENG-142`) and appears in URLs.
      */
     key: text().notNull(),
+    /** The name of a built-in icon, an emoji, or a small image as a `data:` URL. */
     icon: text().notNull().default('flag'),
     color: text().notNull().default('#22d3ee'),
     /** The number the team's next issue will get. */

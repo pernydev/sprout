@@ -359,15 +359,6 @@ export interface CreatedApiToken extends ApiToken {
   token: string
 }
 
-export type TeamIconName =
-  | 'terminal'
-  | 'palette'
-  | 'flame'
-  | 'lifebuoy'
-  | 'coin'
-  | 'settings'
-  | 'flag'
-
 export interface Team {
   id: string
   name: string
@@ -376,8 +367,9 @@ export interface Team {
    * It prefixes issue keys (`ENG` in `ENG-142`) and appears in the team's URLs.
    */
   key: string
-  icon: TeamIconName
-  /** Any CSS colour. */
+  /** The name of a built-in icon, an emoji, or an image as a `data:` URL. */
+  icon: string
+  /** What a built-in icon is drawn in: a hex colour, such as `#22d3ee`. */
   color: string
   /** Whether the signed-in user is a member. */
   joined: boolean
@@ -422,6 +414,7 @@ export interface Project extends ProjectOverview {
 }
 
 export type PublicTeam = Omit<Team, 'joined'>
+export type TeamChanges = Partial<Pick<Team, 'name' | 'icon' | 'color'>>
 
 /** A public project, as anyone sees it without signing in. */
 export interface PublicProject {
@@ -880,6 +873,12 @@ export const api = {
   listTeams: () => request<Team[]>('GET', '/teams'),
   joinTeam: (id: string) => request<Team>('POST', `/teams/${segment(id)}/join`),
   createTeam: (team: { name: string; key: string }) => request<Team>('POST', '/teams', team),
+  updateTeam: (id: string, changes: TeamChanges) => request<Team>('PATCH', `/teams/${segment(id)}`, changes),
+  listTeamMembers: (id: string) => request<Named[]>('GET', `/teams/${segment(id)}/members`),
+  addTeamMember: (id: string, userId: string) =>
+    request<void>('PUT', `/teams/${segment(id)}/members/${segment(userId)}`),
+  removeTeamMember: (id: string, userId: string) =>
+    request<void>('DELETE', `/teams/${segment(id)}/members/${segment(userId)}`),
 
   listLabels: () => request<Named[]>('GET', '/labels'),
   createLabel: (name: string) => request<Named>('POST', '/labels', { name }),

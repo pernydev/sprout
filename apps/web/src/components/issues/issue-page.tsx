@@ -17,7 +17,7 @@ import {
   detailTitle,
 } from '@/components/page/detail-page'
 import { PublicBadge } from '@/components/projects/public-badge'
-import { TeamMark } from '@/components/teams/team-mark'
+import { TeamIcon } from '@/components/teams/team-icon'
 import { ActionItem, ActionMenu } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -158,7 +158,7 @@ export function IssuePage({ issueKey }: { issueKey: string }) {
             {team && (
               <>
                 <span className={styles.crumbTeam}>
-                  <TeamMark team={team} />
+                  <TeamIcon team={team} />
                   <span className={styles.crumbTeamName}>{team.name}</span>
                 </span>
                 <CrumbSeparator className={styles.crumbTeamSeparator} />
