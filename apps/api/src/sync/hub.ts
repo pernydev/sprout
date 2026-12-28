@@ -7,7 +7,7 @@
 import { inArray } from 'drizzle-orm'
 import pg from 'pg'
 import { db } from '../db/client.ts'
-import { syncHeads } from '../db/schema.ts'
+import { sessions, syncHeads } from '../db/schema.ts'
 import { type Change, type Gone, type Point, RESET, type Reset, checkSessions, readBatch, readChange, showBatch, snapshot } from './changes.ts'
 import type { Viewer } from './entities.ts'
 
@@ -139,6 +139,12 @@ async function compare() {
   }
 }
 
+/** Someone who has Sprout open is active, although the page makes no requests. */
+async function markActive() {
+  const ids = [...rooms.values()].flatMap(({ watchers }) => [...watchers].map(({ sessionId }) => sessionId))
+  if (ids.length > 0) await db.update(sessions).set({ lastActiveAt: new Date() }).where(inArray(sessions.id, ids))
+}
+
 function listen() {
   if (listener || isStopped) return
   const client = new pg.Client({ connectionString: process.env.DATABASE_URL, keepAlive: true })
@@ -167,6 +173,7 @@ function start() {
   const every = (ms: number, run: () => void) => setInterval(run, ms).unref()
   timers = [
     every(COMPARE_EVERY, () => void compare().catch((error: unknown) => console.error('Comparing versions failed:', error))),
+    every(CHECK_EVERY, () => void markActive().catch((error: unknown) => console.error('Saving who is active failed:', error))),
     every(PING_EVERY, () => {
       for (const room of rooms.values()) for (const watcher of room.watchers) deliver(watcher, { event: 'ping', data: { version: watcher.version } })
     }),

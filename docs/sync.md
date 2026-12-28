@@ -43,7 +43,7 @@ Forgetting this fails the API's tests. While they run, a stand-in for the web ap
 
 ## Endpoints
 
-All of them need a browser session, and say whom the page shows: `X-Sprout-Viewer: <user id>.<workspace id>`, or `viewer` in the address of the stream. If someone else is signed in by now, or another workspace is open, they answer `409 viewer_changed`. Versions of two workspaces look alike, so this is what keeps them apart. The header works for every other endpoint as well, and the app sends it with every change to something synced.
+All of them need a browser session, and say whom the page shows: `X-Sprout-Viewer: <user id>.<workspace id>`, or `viewer` in the address of the stream. If someone else is signed in by now, or another workspace is open, they answer `409 viewer_changed`. Versions of two workspaces look alike, so this is what keeps them apart. The header works for every other endpoint as well, and the app sends it with every change that goes through `lib/sync`, and with everything about agents.
 
 ### `GET /api/sync/bootstrap`
 
