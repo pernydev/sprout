@@ -7,6 +7,7 @@ import { type Client, closeDatabase, createTeam, signUpInvited, signUpOwner } fr
 const { app } = await import('../app.ts')
 const { db, pool } = await import('../db/client.ts')
 const { labels, sessions, syncHeads } = await import('../db/schema.ts')
+const { stopStreams } = await import('../sync/hub.ts')
 
 after(closeDatabase)
 
@@ -170,4 +171,17 @@ describe('a stream', () => {
     assert.equal((await again.next())?.event, 'change')
     await again.close()
   })
+})
+
+// Last, because nothing opens a stream in this process after that.
+test('stopping ends every stream, also those that are still catching up', async () => {
+  const { owner, asOwner, start } = await setUp()
+  const point = await start(owner, asOwner)
+  const open = await openStream(owner, asOwner, point)
+  await open.next()
+  const catchingUp = await openStream(owner, asOwner, point)
+  await stopStreams()
+  assert.equal(await open.next(), null)
+  assert.equal(await catchingUp.next(), null)
+  assert.equal((await owner.get(`/sync/stream?since=0&epoch=${point.epoch}&schema=1&viewer=${asOwner}`)).status, 503)
 })

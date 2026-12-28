@@ -196,6 +196,7 @@ export function watch(viewer: Viewer, sessionId: string, since: Point, send: Wat
   queue(room, async () => {
     const change = await snapshot((tx) => readChange(tx, viewer, since))
     if (watcher.isOver) return
+    if (isStopped) return leave(watcher)
     if ('reset' in change) return dismiss(watcher, { event: 'reset', data: change })
     // Also if nothing changed, so that the browser hears at once that the stream works.
     deliver(watcher, { event: 'change', data: change })
