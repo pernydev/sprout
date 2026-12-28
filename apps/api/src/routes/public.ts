@@ -142,7 +142,7 @@ export const publicRoutes = new Hono()
       .leftJoin(users, eq(users.id, issues.assigneeId))
       .where(and(eq(issues.projectId, project.id), eq(issues.key, c.req.param('key'))))
     if (!row) throw notFound('Issue')
-    const [[issue], activity, pullRequests] = await Promise.all([withLabels([row]), loadActivity(db, row.id), publicPullRequests(row.id)])
+    const [[issue], activity, pullRequests] = await Promise.all([withLabels([row]), loadActivity(db, row.id, row.key), publicPullRequests(row.id)])
     return c.json({
       workspace: { name: project.workspaceName },
       project: { id: project.id, name: project.name },

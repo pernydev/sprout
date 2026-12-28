@@ -150,15 +150,11 @@ describe('issues', () => {
     const team = await createTeam(client)
     await client.post('/issues', { teamId: team.id, title: 'Discuss' })
 
-    const commented = await client.post('/issues/ENG-1/comments', {
-      body: 'First',
-      attachments: [{ name: 'notes.txt', size: 12 }],
-    })
+    const commented = await client.post('/issues/ENG-1/comments', { body: 'First' })
     assert.equal(commented.status, 201)
     const comment = commented.body.activity.at(-1)
     assert.equal(comment.type, 'commented')
     assert.equal(comment.body, 'First')
-    assert.deepEqual(comment.attachments, [{ name: 'notes.txt', size: 12 }])
 
     const replied = await client.post('/issues/ENG-1/comments', { body: 'Reply', parentId: comment.id })
     const reply = replied.body.activity.at(-1).replies[0]

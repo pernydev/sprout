@@ -13,7 +13,7 @@ import { useState } from 'react'
 import { Markdown } from '@/components/markdown/markdown'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import { Icon } from '@/components/ui/lib/icons'
-import type { ActivityEvent, ActivityType, Attachment, IssueStatus } from '@/lib/types'
+import type { ActivityEvent, ActivityType, IssueStatus } from '@/lib/types'
 import { AttachmentList } from './attachments'
 import { CommentComposer } from './comment-composer'
 import styles from './issue-activity.module.css'
@@ -66,7 +66,7 @@ function Comment({
 }: {
   event: ActivityEvent
   isPublic?: boolean
-  onReply?: (body: string, attachments: Attachment[]) => void
+  onReply?: (body: string, files: File[]) => Promise<unknown>
 }) {
   const [replying, setReplying] = useState(false)
   const replies = event.replies ?? []
@@ -107,8 +107,8 @@ function Comment({
               placeholder={`Reply to ${event.actor}`}
               submitLabel="Reply"
               onCancel={() => setReplying(false)}
-              onSubmit={(body, attachments) => {
-                onReply(body, attachments)
+              onSubmit={async (body, files) => {
+                await onReply(body, files)
                 setReplying(false)
               }}
             />
@@ -134,7 +134,7 @@ export function IssueActivity({
   /** Says at the reply field who can read it. */
   isPublic?: boolean
   /** Comments can only be replied to with this. */
-  onReply?: (eventId: string, body: string, attachments: Attachment[]) => void
+  onReply?: (eventId: string, body: string, files: File[]) => Promise<unknown>
 }) {
   if (events.length === 0) return <p className={styles.muted}>No activity yet.</p>
   return (
@@ -151,7 +151,7 @@ export function IssueActivity({
               <Comment
                 event={event}
                 isPublic={isPublic}
-                onReply={onReply && ((body, attachments) => onReply(event.id, body, attachments))}
+                onReply={onReply && ((body, files) => onReply(event.id, body, files))}
               />
             </li>
           )

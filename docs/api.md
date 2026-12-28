@@ -116,7 +116,10 @@ A token acts as its owner in the workspace it was created in. Requests made with
 | `GET /issues?teamId=&projectId=&parentKey=` | List issues, optionally for one team, one project or the sub-issues of one issue. Each has its `parent` (`key`, `title` and `status`, or null) and how many sub-issues it has (`subIssueCount`, `subIssueDoneCount`) |
 | `POST /issues` | Create an issue. With `parentKey` it becomes a [sub-issue](#sub-issues) |
 | `GET /issues/:key`, `PATCH /issues/:key`, `DELETE /issues/:key` | Read, change and delete one issue. Reading includes its linked pull requests and its `subIssues` (`key`, `title`, `status`, `priority` and `assignee`). Changing `parentKey` moves it under another issue, or under none with null. Moving an issue into a public project needs a browser session and `confirmPublic: true`. An entry of its `activity` that has an `agentRunId`, also a reply, was made by an agent for the `actor`, in that run |
-| `POST /issues/:key/comments` | Add a comment, or a reply with `parentId` |
+| `POST /issues/:key/comments` | Add a comment, or a reply with `parentId`. `attachmentIds` names up to 20 files that were uploaded for it; `body` can then be empty |
+| `POST /issues/:key/attachments` | Start uploading a file for a comment on this issue: `name` and `size` in bytes, at most 25 MB. Answers with its `id` and an `uploadUrl` |
+| `PUT <uploadUrl>` | Send the file itself, with the content type `application/octet-stream`. If the address starts with `/api`, it needs the session or token like any other. Otherwise it is one in a bucket that works for five minutes, and must not get them. A file that no comment names within a day is removed |
+| `GET /issues/:key/attachments/:id` | One attached file, or a redirect to it. Its address is the `url` of an entry in a comment's `attachments`, which is null for those from before files were kept |
 
 #### Sub-issues
 

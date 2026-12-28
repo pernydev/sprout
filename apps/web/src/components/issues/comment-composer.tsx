@@ -4,13 +4,14 @@ import { Button } from '@/components/ui/button/button'
 import { Icon } from '@/components/ui/lib/icons'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
 import { useAutoHeight } from '@/components/ui/use-auto-height'
-import type { Attachment } from '@/lib/types'
+import { ApiError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES } from '@/lib/api/client'
 import { AttachmentChip } from './attachments'
 import attachmentStyles from './attachments.module.css'
 import styles from './comment-composer.module.css'
 
 /**
  * Where a comment or reply is written: one box that grows with the text, with attach and send underneath.
+ * What was written stays until it has been sent, which is when `onSubmit` resolves.
  * Ctrl/Cmd+Enter sends; plain Enter adds a line.
  */
 export function CommentComposer({
@@ -21,21 +22,28 @@ export function CommentComposer({
   isPublic = false,
   onCancel,
 }: {
-  onSubmit: (body: string, attachments: Attachment[]) => void
+  onSubmit: (body: string, files: File[]) => Promise<unknown>
   placeholder?: string
   submitLabel?: string
   autoFocus?: boolean
   /** Says that anyone on the internet can read what is written here. */
   isPublic?: boolean
-  /** Shows a Cancel button (for replies); Escape also cancels. */
+  /** Shows a Cancel button (for replies); Escape also cancels while nothing has been written. */
   onCancel?: () => void
 }) {
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [isSending, setIsSending] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const trimmed = body.trim()
-  const canSend = trimmed !== '' || files.length > 0
+  const isEmpty = trimmed === '' && files.length === 0
+  const isTooMuch = files.length > MAX_ATTACHMENTS || files.some((file) => file.size > MAX_ATTACHMENT_BYTES)
+  const canSend = !isEmpty && !isSending && !isTooMuch
+  const problem = isTooMuch
+    ? `A comment can have up to ${MAX_ATTACHMENTS} files of at most ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB each.`
+    : failure
 
   useAutoHeight(textarea, body)
 
@@ -46,29 +54,33 @@ export function CommentComposer({
     event.target.value = ''
   }
 
-  function submit(event?: FormEvent) {
+  async function submit(event?: FormEvent) {
     event?.preventDefault()
     if (!canSend) return
-    onSubmit(
-      trimmed,
-      files.map((file) => ({ name: file.name, size: file.size })),
-    )
-    setBody('')
-    setFiles([])
+    setIsSending(true)
+    setFailure(null)
+    try {
+      await onSubmit(trimmed, files)
+      setBody('')
+      setFiles([])
+    } catch (error) {
+      setFailure(error instanceof ApiError ? error.message : 'This could not be sent. Check your connection and try again.')
+    }
+    setIsSending(false)
   }
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
-      submit()
-    } else if (event.key === 'Escape' && onCancel) {
+      void submit()
+    } else if (event.key === 'Escape' && onCancel && isEmpty) {
       event.preventDefault()
       onCancel()
     }
   }
 
   return (
-    <form className={styles.composer} onSubmit={submit} onKeyDown={onKeyDown}>
+    <form className={styles.composer} onSubmit={(event) => void submit(event)} onKeyDown={onKeyDown}>
       {files.length > 0 && (
         <ul className={`${attachmentStyles.list} ${styles.files}`} aria-label="Files to attach">
           {files.map((file, index) => (
@@ -79,6 +91,7 @@ export function CommentComposer({
                   type="button"
                   className={attachmentStyles.remove}
                   aria-label={`Remove ${file.name}`}
+                  disabled={isSending}
                   onClick={() => setFiles((current) => current.filter((_, other) => other !== index))}
                 >
                   <Icon icon={Cancel01Icon} size={14} />
@@ -88,6 +101,11 @@ export function CommentComposer({
           ))}
         </ul>
       )}
+      {problem && (
+        <p role="alert" className={styles.problem}>
+          {problem}
+        </p>
+      )}
       <textarea
         ref={textarea}
         rows={2}
@@ -96,6 +114,7 @@ export function CommentComposer({
         placeholder={placeholder}
         autoFocus={autoFocus}
         aria-label={placeholder}
+        readOnly={isSending}
         className={styles.input}
       />
       {isPublic && <p className={styles.note}>Anyone on the internet can read this.</p>}
@@ -106,6 +125,7 @@ export function CommentComposer({
             type="button"
             className={styles.iconButton}
             aria-label="Attach files"
+            disabled={isSending}
             onClick={() => fileInput.current?.click()}
           >
             <Icon icon={Attachment01Icon} size={16} />
@@ -113,11 +133,11 @@ export function CommentComposer({
         </Tooltip>
         <span className={styles.spacer} />
         {onCancel && (
-          <Button type="button" variant="ghost" size="sm" className={styles.button} onClick={onCancel}>
+          <Button type="button" variant="ghost" size="sm" className={styles.button} disabled={isSending} onClick={onCancel}>
             Cancel
           </Button>
         )}
-        <Button type="submit" size="sm" data-primary="" className={styles.button} disabled={!canSend}>
+        <Button type="submit" size="sm" data-primary="" className={styles.button} disabled={!canSend} loading={isSending}>
           {submitLabel}
         </Button>
       </div>

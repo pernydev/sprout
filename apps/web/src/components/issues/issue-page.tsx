@@ -50,7 +50,7 @@ function LoadedIssue({ issue }: { issue: Issue }) {
 
   return (
     <div className={styles.scroll}>
-      {((updateIssue.isError && !isUnconfirmed) || addComment.isError) && (
+      {updateIssue.isError && !isUnconfirmed && (
         <p role="alert" className={styles.alert}>
           <Icon icon={AlertCircleIcon} size={16} />
           Your last change could not be saved. Check your connection and try again.
@@ -90,10 +90,10 @@ function LoadedIssue({ issue }: { issue: Issue }) {
           <IssueActivity
             events={issue.activity}
             isPublic={isPublic}
-            onReply={(parentId, body, attachments) => addComment.mutate({ body, attachments, parentId })}
+            onReply={(parentId, body, files) => addComment.mutateAsync({ body, files, parentId })}
           />
           <div className={styles.newComment}>
-            <CommentComposer isPublic={isPublic} onSubmit={(body, attachments) => addComment.mutate({ body, attachments })} />
+            <CommentComposer isPublic={isPublic} onSubmit={(body, files) => addComment.mutateAsync({ body, files })} />
           </div>
         </section>
       </div>

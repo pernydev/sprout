@@ -515,6 +515,8 @@ export const issueLabels = pgTable(
 )
 
 export interface Attachment {
+  /** What its file is stored under. Missing on those from before files were kept. */
+  id?: string
   name: string
   /** Size in bytes. */
   size: number
@@ -542,12 +544,23 @@ export const issueEvents = pgTable(
     /** Display text for what the event points at: the new status, assignee or label, or the key of the parent issue. */
     target: text(),
     body: text(),
-    /** File details only; nothing is uploaded yet. */
+    /** The files themselves are kept elsewhere; see `attachments.ts`. */
     attachments: jsonb().$type<Attachment[]>().notNull().default(sql`'[]'::jsonb`),
     createdAt: createdAt(),
   },
   (table) => [index().on(table.issueId), unique().on(table.agentRunId, table.agentRequestId)],
 )
+
+/** Files on their way to a comment that has not been sent yet. If it never is, they are removed after a day. */
+export const uploads = pgTable('uploads', {
+  id: id(),
+  /** Not a reference: if the issue is deleted first, the file still has to be removed. */
+  issueId: uuid().notNull(),
+  name: text().notNull(),
+  /** In bytes. */
+  size: integer().notNull(),
+  createdAt: createdAt(),
+})
 
 /** One entry in a person's inbox, pointing at what caused it: an issue's timeline event, a pull request's, or a run that ended. */
 export const notifications = pgTable(

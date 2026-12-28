@@ -27,6 +27,7 @@
 }
 .composer:focus-within { border-color: var(--border-strong); }
 .files { padding: 10px 12px 0; }
+.problem { margin: 0; padding: 4px 12px 0; color: var(--danger); font-size: var(--text-xs); }
 .input {
   box-sizing: border-box;
   width: 100%;

@@ -100,7 +100,8 @@ test('answers name people, without their emails or ids, and only say that an age
   const team = await createTeam(owner)
   const project = await createProject(owner, 'Launch', { leadId: ownerId, teamIds: [team.id], isPublic: true })
   const issue = await createIssue(owner, { teamId: team.id, title: 'One', projectId: project, assigneeId: memberId })
-  const commented = await member.post(`/issues/${issue.key}/comments`, { body: 'Question', attachments: [{ name: 'a.png', size: 5 }] })
+  const { body: upload } = await member.post(`/issues/${issue.key}/attachments`, { name: 'a.png', size: 5 })
+  const commented = await member.post(`/issues/${issue.key}/comments`, { body: 'Question', attachmentIds: [upload.id] })
   const question = commented.body.activity.at(-1).id
   await owner.post(`/issues/${issue.key}/comments`, { body: 'Answer', parentId: question })
 

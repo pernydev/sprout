@@ -6,6 +6,9 @@
  * DATABASE_URL before `db/client.ts` reads it.
  */
 import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 
@@ -24,6 +27,8 @@ if (existing.rowCount === 0) await admin.query(`create database "${testDatabase}
 await admin.end()
 
 process.env.DATABASE_URL = testUrl.toString()
+const attachmentsDir = await mkdtemp(join(tmpdir(), 'sprout-attachments-'))
+process.env.SPROUT_ATTACHMENTS_DIR = attachmentsDir
 
 const { migrate } = await import('drizzle-orm/node-postgres/migrator')
 const { app } = await import('../app.ts')
@@ -34,13 +39,17 @@ await migrate(db, { migrationsFolder: fileURLToPath(new URL('../../drizzle', imp
 await pool.query('truncate users, workspaces, instance_settings, oidc_providers, oauth_clients, integrations, agent_runs_at_runner cascade')
 
 /** Call from `after()` so the test process can exit. */
-export const closeDatabase = () => pool.end()
+export async function closeDatabase() {
+  await pool.end()
+  await rm(attachmentsDir, { recursive: true, force: true })
+}
 
 export interface Response<T = any> {
   status: number
   body: T
   /** Where a redirect points, if the response is one. */
   location: string | null
+  headers: Headers
 }
 
 /** A signed-out browser. Cookies set by responses are sent on later requests. */
@@ -71,7 +80,7 @@ export function createClient() {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || body instanceof File ? body : JSON.stringify(body),
     })
     for (const header of response.headers.getSetCookie()) {
       const [pair, ...attributes] = header.split(';')
@@ -86,6 +95,7 @@ export function createClient() {
       status: response.status,
       body: text && isJson ? JSON.parse(text) : text || null,
       location: response.headers.get('location'),
+      headers: response.headers,
     }
   }
 

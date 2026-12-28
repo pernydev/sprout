@@ -66,6 +66,17 @@ export async function request<T>(method: string, path: string, body?: unknown, h
 
 const segment = encodeURIComponent
 
+/** Sends a file to wherever the API says, which can be a bucket. Returns the ID to attach it with. */
+async function uploadAttachment(issueKey: string, file: File) {
+  const { id, uploadUrl } = await request<{ id: string; uploadUrl: string }>('POST', `/issues/${segment(issueKey)}/attachments`, {
+    name: file.name,
+    size: file.size,
+  })
+  const response = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: file })
+  if (!response.ok) throw new ApiError(response.status, 'upload_failed', `${file.name} could not be uploaded.`)
+  return id
+}
+
 // ---------------------------------------------------------------------------
 // Shapes
 
@@ -464,9 +475,13 @@ export type IssuePatch = Partial<
   confirmPublic?: boolean
 }
 
+/** The API accepts no more than this. */
+export const MAX_ATTACHMENTS = 20
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+
 export interface CommentBody {
   body: string
-  attachments: Attachment[]
+  files: File[]
   /** Set to reply to a comment instead of adding a new one. */
   parentId?: string
 }
@@ -914,8 +929,11 @@ export const api = {
   deleteIssue: (key: string) => request<void>('DELETE', `/issues/${segment(key)}`),
 
   /** Adds a comment or reply and returns the issue with its updated timeline. */
-  addComment: async (key: string, body: CommentBody) =>
-    toIssue(await request<WireIssue>('POST', `/issues/${segment(key)}/comments`, body)),
+  addComment: async (key: string, { files, ...comment }: CommentBody) => {
+    const attachmentIds: string[] = []
+    for (const file of files) attachmentIds.push(await uploadAttachment(key, file))
+    return toIssue(await request<WireIssue>('POST', `/issues/${segment(key)}/comments`, { ...comment, attachmentIds }))
+  },
 
   listNotifications: async (): Promise<InboxNotification[]> =>
     (

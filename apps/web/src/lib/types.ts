@@ -6,11 +6,13 @@ export interface Named {
   name: string
 }
 
-/** A file attached to a comment. Only its details are kept; nothing is uploaded yet. */
+/** A file attached to a comment. */
 export interface Attachment {
   name: string
   /** Size in bytes. */
   size: number
+  /** Missing where only the name and size are shown: on public pages, and for those from before files were kept. */
+  url?: string | null
 }
 
 export type IssueStatus = 'backlog' | 'todo' | 'in_progress' | 'done'

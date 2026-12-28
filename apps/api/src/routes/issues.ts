@@ -1,7 +1,10 @@
 import { type SQL, and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { getMimeType } from 'hono/utils/mime'
 import { z } from 'zod'
+import { MAX_ATTACHMENT_BYTES, claimUploads, removeFiles, startUpload, storage } from '../attachments.ts'
 import type { AppEnv, Auth } from '../auth.ts'
 import { type Database, db } from '../db/client.ts'
 import {
@@ -11,6 +14,7 @@ import {
   labels,
   projects,
   teams,
+  uploads,
   users,
   workspaceMembers,
 } from '../db/schema.ts'
@@ -28,9 +32,6 @@ const title = z.string().trim().min(1).max(300)
 const description = z.string().max(50_000)
 const deadline = z.iso.date()
 const issueKey = z.string().trim().min(1).max(50)
-const attachments = z
-  .array(z.object({ name: z.string().min(1).max(255), size: z.number().int().nonnegative() }))
-  .max(20)
 
 const createIssueBody = z.object({
   teamId: uuid,
@@ -62,14 +63,21 @@ const updateIssueBody = z
   })
   .partial()
 
+const tooLarge = `A file can be at most ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB.`
+const uploadBody = z.object({
+  name: z.string().min(1).max(255),
+  size: z.number().int().nonnegative().max(MAX_ATTACHMENT_BYTES, tooLarge),
+})
+
 const commentBody = z
   .object({
     body: z.string().trim().max(20_000),
-    attachments: attachments.default([]),
+    /** Uploads to this issue that no comment has yet. */
+    attachmentIds: z.array(uuid).max(20).default([]),
     /** Set to reply to a comment instead of adding a new one. */
     parentId: uuid.optional(),
   })
-  .refine((value) => value.body !== '' || value.attachments.length > 0, {
+  .refine((value) => value.body !== '' || value.attachmentIds.length > 0, {
     message: 'Write a comment or attach a file.',
   })
 
@@ -149,7 +157,7 @@ async function loadIssues(database: Database, where: SQL | undefined) {
 }
 
 /** An issue's timeline, oldest first, with replies nested under the comment they answer. */
-export async function loadActivity(database: Database, issueId: string) {
+export async function loadActivity(database: Database, issueId: string, key: string) {
   const rows = await database
     .select({
       id: issueEvents.id,
@@ -170,9 +178,10 @@ export async function loadActivity(database: Database, issueId: string) {
     // What is recorded along with the creation has the same time.
     .orderBy(asc(issueEvents.createdAt), sql`${issueEvents.type} <> 'created'`, asc(issueEvents.id))
 
-  const events = rows.map(({ parentId, actorId, actorName, ...event }) => ({
+  const events = rows.map(({ parentId, actorId, actorName, attachments, ...event }) => ({
     ...event,
     parentId,
+    attachments: attachments.map(({ id, name, size }) => ({ name, size, url: id ? `/api/issues/${key}/attachments/${id}` : null })),
     // The actor is null if their account has since been deleted.
     actor: actorId && actorName ? { id: actorId, name: actorName } : null,
   }))
@@ -217,13 +226,22 @@ async function loadIssueDetail(database: Database, auth: Auth, key: string) {
   return {
     ...issue,
     subIssues: await loadSubIssues(database, auth.workspace.id, issue.id),
-    activity: await loadActivity(database, issue.id),
+    activity: await loadActivity(database, issue.id, issue.key),
     pullRequests: await pullRequestsOf(database, issue.id),
   }
 }
 
 // ---------------------------------------------------------------------------
 // Checks that ids sent by the client belong to the caller's workspace
+
+async function requireIssue(auth: Auth, key: string) {
+  const [issue] = await db
+    .select({ id: issues.id, workspaceId: issues.workspaceId, assigneeId: issues.assigneeId, createdById: issues.createdById })
+    .from(issues)
+    .where(and(eq(issues.workspaceId, auth.workspace.id), eq(issues.key, key)))
+  if (!issue) throw notFound('Issue')
+  return issue
+}
 
 async function requireMember(database: Database, workspaceId: string, userId: string) {
   const [member] = await database
@@ -488,9 +506,71 @@ export const issueRoutes = new Hono<AppEnv>()
 
   .delete('/:key', async (c) => {
     const { workspace, user } = c.var.auth
-    const removed = await db.transaction((tx) => deleteIssue(tx, workspace.id, c.req.param('key'), { userId: user.id }))
-    if (!removed) throw notFound('Issue')
+    const attachments = await db.transaction((tx) => deleteIssue(tx, workspace.id, c.req.param('key'), { userId: user.id }))
+    if (!attachments) throw notFound('Issue')
+    await removeFiles(attachments)
     return c.body(null, 204)
+  })
+
+  /** The first step of attaching a file. Answers where to PUT it, after which a comment can name its `id`. */
+  .post('/:key/attachments', jsonBody(uploadBody), async (c) => {
+    const key = c.req.param('key')
+    const file = c.req.valid('json')
+    const id = await startUpload((await requireIssue(c.var.auth, key)).id, file)
+    const uploadUrl = (await storage.direct?.uploadUrl(id, file.size)) ?? `/api/issues/${key}/attachments/${id}`
+    return c.json({ id, uploadUrl }, 201)
+  })
+
+  .put(
+    '/:key/attachments/:id',
+    bodyLimit({
+      maxSize: MAX_ATTACHMENT_BYTES,
+      onError: () => {
+        throw new ApiError(413, 'too_large', tooLarge)
+      },
+    }),
+    async (c) => {
+      const id = c.req.param('id')
+      const issue = await requireIssue(c.var.auth, c.req.param('key'))
+      const [upload] = uuid.safeParse(id).success
+        ? await db.select({ size: uploads.size }).from(uploads).where(and(eq(uploads.id, id), eq(uploads.issueId, issue.id)))
+        : []
+      if (!upload) throw notFound('Upload')
+      const file = await c.req.blob()
+      if (file.size !== upload.size) throw new ApiError(400, 'invalid_request', 'The file does not have the size that was announced.')
+      await storage.put(id, file)
+      return c.body(null, 204)
+    },
+  )
+
+  /** A file attached to a comment. Anyone can attach anything, so only pictures are ever opened in the browser. */
+  .get('/:key/attachments/:id', async (c) => {
+    const id = c.req.param('id')
+    const issue = await requireIssue(c.var.auth, c.req.param('key'))
+    const [event] = await db
+      .select({ attachments: issueEvents.attachments })
+      .from(issueEvents)
+      .where(and(eq(issueEvents.issueId, issue.id), sql`${issueEvents.attachments} @> ${JSON.stringify([{ id }])}::jsonb`))
+    const attachment = event?.attachments.find((candidate) => candidate.id === id)
+    if (!attachment) throw notFound('Attachment')
+
+    const mime = getMimeType(attachment.name) ?? ''
+    const isPicture = /^image\/(png|jpeg|gif|webp|avif)$/.test(mime)
+    const type = isPicture ? mime : 'application/octet-stream'
+    const disposition = `${isPicture ? 'inline' : 'attachment'};filename*=UTF-8''${encodeURIComponent(attachment.name)}`
+    if (storage.direct) {
+      c.header('Cache-Control', 'private, no-store')
+      return c.redirect(await storage.direct.downloadUrl(id, type, disposition))
+    }
+    return new Response(await storage.get(id), {
+      headers: {
+        'Content-Type': type,
+        'Content-Disposition': disposition,
+        'Content-Length': String(attachment.size),
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    })
   })
 
   /** Adds a comment, or a reply when `parentId` is given. Returns the updated issue. */
@@ -499,11 +579,7 @@ export const issueRoutes = new Hono<AppEnv>()
     const key = c.req.param('key')
     const input = c.req.valid('json')
 
-    const [issue] = await db
-      .select({ id: issues.id, workspaceId: issues.workspaceId, assigneeId: issues.assigneeId, createdById: issues.createdById })
-      .from(issues)
-      .where(and(eq(issues.workspaceId, auth.workspace.id), eq(issues.key, key)))
-    if (!issue) throw notFound('Issue')
+    const issue = await requireIssue(auth, key)
 
     let parentComment: { id: string; actorId: string | null } | null = null
     if (input.parentId) {
@@ -517,7 +593,10 @@ export const issueRoutes = new Hono<AppEnv>()
       parentComment = { id: input.parentId, actorId: parent.actorId }
     }
 
-    await db.transaction((tx) => addComment(tx, issue, { body: input.body, attachments: input.attachments, parent: parentComment }, { userId: auth.user.id }))
+    await db.transaction(async (tx) => {
+      const attachments = await claimUploads(tx, issue.id, input.attachmentIds)
+      await addComment(tx, issue, { body: input.body, attachments, parent: parentComment }, { userId: auth.user.id })
+    })
 
     return c.json(await loadIssueDetail(db, auth, key), 201)
   })

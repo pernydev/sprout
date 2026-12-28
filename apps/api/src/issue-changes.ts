@@ -97,14 +97,20 @@ export async function requireParent(tx: Transaction, workspaceId: string, parent
   return parent
 }
 
-/** Deletes an issue. Its sub-issues stay, and their history says that they have lost their parent. */
+/**
+ * Deletes an issue. Its sub-issues stay, and their history says that they have lost their parent. Returns the
+ * attachments it had, whose files are to be removed once this is committed, or null if there is no such issue.
+ */
 export async function deleteIssue(tx: Transaction, workspaceId: string, key: string, by: Author) {
   await lockHierarchy(tx, workspaceId)
   const [issue] = await tx
     .select({ id: issues.id, key: issues.key })
     .from(issues)
     .where(and(eq(issues.workspaceId, workspaceId), eq(issues.key, key)))
-  if (!issue) return false
+    // From here on nobody can comment, so no attachment is missed.
+    .for('update')
+  if (!issue) return null
+  const comments = await tx.select({ attachments: issueEvents.attachments }).from(issueEvents).where(eq(issueEvents.issueId, issue.id))
   const orphans = await tx
     .update(issues)
     .set({ parentId: null, updatedAt: new Date() })
@@ -116,5 +122,5 @@ export async function deleteIssue(tx: Transaction, workspaceId: string, key: str
       .values(orphans.map(({ id }) => ({ issueId: id, type: 'parent_removed' as const, ...signed(by), target: issue.key })))
   }
   await tx.delete(issues).where(eq(issues.id, issue.id))
-  return true
+  return comments.flatMap((comment) => comment.attachments)
 }
