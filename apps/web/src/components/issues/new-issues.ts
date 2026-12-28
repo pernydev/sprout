@@ -3,16 +3,15 @@
  * so this keeps what was typed until they are saved.
  */
 import { useSyncExternalStore } from 'react'
-import type { IssueDraft, IssuePatch, Project } from '@/lib/api/client'
+import type { IssueDraft, IssuePatch } from '@/lib/api/client'
 import { given } from '@/lib/given'
+import { createStore } from '@/lib/store'
 import type { Issue, Named } from '@/lib/types'
 
 export type NewDraft = IssueDraft & { id: string }
 
 export interface NewIssue {
   draft: NewDraft
-  /** Set if the dialog was opened for this project, and did not ask for one. */
-  project?: Project
   /** Who wrote it, and in which workspace. */
   viewer: string
 }
@@ -75,13 +74,15 @@ export function createNewIssues() {
     amend(id: string, { title, description, statusId, priority, assignee, project, labels }: IssuePatch) {
       const issue = sending.get(id)
       if (!issue) return
-      const draft = { ...issue.draft, ...given({ title, description, statusId, priority, assignee, project, labels }) }
-      sending.set(id, { ...issue, draft, project: project === undefined ? issue.project : undefined })
+      sending.set(id, { ...issue, draft: { ...issue.draft, ...given({ title, description, statusId, priority, assignee, project, labels }) } })
     },
   }
 }
 
 export const newIssues = createNewIssues()
+
+/** Whether someone is writing a new issue, which one that was refused must not get in the way of. */
+export const isWriting = createStore(false)
 
 export function useIsBeingCreated(id: string | undefined) {
   const read = () => id !== undefined && newIssues.isBeingCreated(id)

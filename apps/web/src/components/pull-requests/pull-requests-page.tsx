@@ -7,9 +7,10 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ResultCount } from '@/components/issues/issue-filters'
 import filterStyles from '@/components/issues/issue-filters.module.css'
 import { CreateButton } from '@/components/page/create-button'
-import { ListContent, ListPage, listState } from '@/components/page/list-page'
+import { ListContent, ListPage, listState, listToolbar } from '@/components/page/list-page'
 import { Button } from '@/components/ui/button/button'
 import { ButtonLink } from '@/components/ui/button-link'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
@@ -178,49 +179,50 @@ export function PullRequestsPage({ view, onView }: { view: PullView | undefined;
   return (
     <ListPage
       title="Pull requests"
-      count={pulls.pullRequests && (visible.length === all.length ? all.length : `${visible.length} of ${all.length}`)}
       actions={hasAccount && (repositories?.length ?? 0) > 0 && <CreateButton label="Open pull request" onClick={() => setOpening(true)} />}
-    >
-      <div className={filterStyles.toolbar}>
-        {hasAccount && (
-          <SegmentedControl label="Show" fullWidth className={styles.views} options={VIEWS} value={shownView} onValueChange={(value) => onView(value as PullView)} />
-        )}
-        <div className={filterStyles.search}>
-          <SearchField ref={searchRef} label="Search pull requests" placeholder="Search or paste an address" value={search} onValueChange={setSearch} />
-        </div>
-        <div className={filterStyles.filters} role="group" aria-label="Filters">
-          <MultiMenu
-            label="State"
-            options={PULL_STATES.map((state) => ({ value: state, label: PULL_STATE_LABEL[state], icon: <PullStateIcon state={state} /> }))}
-            value={states}
-            onChange={(next) => setStates(PULL_STATES.filter((state) => next.includes(state)))}
-            trigger={<FilterButton label="State" active={isDefaultState ? 0 : states.length} />}
-          />
-          <MultiMenu
-            label="Repository"
-            options={(repositories ?? []).map(({ id, name }) => ({ value: id, label: name }))}
-            value={repositoryIds}
-            onChange={setRepositoryIds}
-            empty="No repositories"
-            trigger={<FilterButton label="Repository" active={repositoryIds.length} />}
-          />
-          <MultiMenu
-            label="Labels"
-            options={knownLabels.map((label) => ({ value: label, label }))}
-            value={labels}
-            onChange={setLabels}
-            empty="No labels on these"
-            trigger={<FilterButton label="Labels" active={labels.length} />}
-          />
-          {activeFilters > 0 && (
-            <button type="button" className={filterStyles.clearFilters} aria-label="Clear filters" onClick={clearFilters}>
-              <span className={filterStyles.clearText}>Clear</span>
-              <Icon icon={Cancel01Icon} size={16} className={filterStyles.clearIcon} />
-            </button>
+      toolbar={
+        <div className={listToolbar}>
+          {hasAccount && (
+            <SegmentedControl label="Show" fullWidth className={styles.views} options={VIEWS} value={shownView} onValueChange={(value) => onView(value as PullView)} />
           )}
+          <div className={filterStyles.search}>
+            <SearchField ref={searchRef} label="Search pull requests" placeholder="Search or paste an address" value={search} onValueChange={setSearch} />
+          </div>
+          <div className={filterStyles.filters} role="group" aria-label="Filters">
+            <MultiMenu
+              label="State"
+              options={PULL_STATES.map((state) => ({ value: state, label: PULL_STATE_LABEL[state], icon: <PullStateIcon state={state} /> }))}
+              value={states}
+              onChange={(next) => setStates(PULL_STATES.filter((state) => next.includes(state)))}
+              trigger={<FilterButton label="State" active={isDefaultState ? 0 : states.length} />}
+            />
+            <MultiMenu
+              label="Repository"
+              options={(repositories ?? []).map(({ id, name }) => ({ value: id, label: name }))}
+              value={repositoryIds}
+              onChange={setRepositoryIds}
+              empty="No repositories"
+              trigger={<FilterButton label="Repository" active={repositoryIds.length} />}
+            />
+            <MultiMenu
+              label="Labels"
+              options={knownLabels.map((label) => ({ value: label, label }))}
+              value={labels}
+              onChange={setLabels}
+              empty="No labels on these"
+              trigger={<FilterButton label="Labels" active={labels.length} />}
+            />
+            {activeFilters > 0 && (
+              <button type="button" className={filterStyles.clearFilters} aria-label="Clear filters" onClick={clearFilters}>
+                <span className={filterStyles.clearText}>Clear</span>
+                <Icon icon={Cancel01Icon} size={16} className={filterStyles.clearIcon} />
+              </button>
+            )}
+            <ResultCount shown={visible.length} total={all.length} />
+          </div>
         </div>
-      </div>
-
+      }
+    >
       <ListContent>
         {hasAccount === false && (repositories?.length ?? 0) > 0 && (
           <p className={styles.connect}>

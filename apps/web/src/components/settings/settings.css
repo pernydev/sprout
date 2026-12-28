@@ -42,8 +42,8 @@
 }
 .settings nav a:hover { background: var(--surface-muted); color: var(--foreground); }
 .settings nav a[aria-current] {
-  color: color-mix(in oklab, var(--link-accent) 75%, var(--foreground));
-  background: var(--accent-subtle);
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--surface-raised) 89%, var(--foreground));
 }
 /* The section picker that replaces a long row of tabs when it would not fit. */
 .settings-picker {
@@ -121,10 +121,6 @@
   .settings-row > .flex-1 { min-width: 110px; }
   .settings input { font-size: 16px; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .settings-body { animation: settings-in var(--duration-standard) var(--ease-standard); }
-}
-@keyframes settings-in { from { opacity: 0; transform: translateY(4px); } }
 
 .settings nav a:focus-visible { outline: 2px solid var(--link-accent); }
 .settings .settings-row p { overflow-wrap: anywhere; }

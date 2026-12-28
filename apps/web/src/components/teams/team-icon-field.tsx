@@ -54,7 +54,7 @@ export function TeamIconField({ team, onChange }: { team: TeamLook; onChange: (c
             align="start"
             sideOffset={6}
             collisionPadding={12}
-            className="z-60 max-h-(--radix-popover-content-available-height) w-88 max-w-(--radix-popover-content-available-width) origin-(--radix-popover-content-transform-origin) overflow-y-auto rounded-lg border bg-(--surface-raised) p-3 shadow-(--shadow-raised) transition starting:scale-98 starting:opacity-0 motion-reduce:transition-none"
+            className="z-60 max-h-(--radix-popover-content-available-height) w-88 max-w-(--radix-popover-content-available-width) origin-(--radix-popover-content-transform-origin) overflow-y-auto rounded-lg border border-(--overlay-border) bg-(--overlay) p-3 shadow-(--shadow-raised) transition starting:scale-98 starting:opacity-0 motion-reduce:transition-none"
           >
             <IconPicker team={team} onChange={onChange} onDone={() => setOpen(false)} />
           </Popover.Content>

@@ -174,7 +174,7 @@ export function DiffTab({
   })
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
       // Events from inside the code viewer name its outer element, so look at where they really began.
       const target = event.composedPath()[0]
       if (target instanceof Element && target.closest('input, textarea, [contenteditable="true"], [role="menu"], [role="dialog"]')) return

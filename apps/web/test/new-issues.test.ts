@@ -26,7 +26,7 @@ describe('sending a new issue', () => {
   test('that is refused keeps all that was typed, with the reason', async () => {
     const issues = createNewIssues()
     const api = promise()
-    const issue = { ...written('a'), project: { id: 'p' } }
+    const issue = written('a')
     await issues.send(issue, () => api.kept)
     let told = 0
     issues.subscribe(() => told++)
@@ -65,16 +65,15 @@ describe('sending a new issue', () => {
   test('takes along what is changed on its page before it is saved', async () => {
     const issues = createNewIssues()
     const api = promise()
-    await issues.send({ ...written('a'), project: { id: 'p', name: 'P' } }, () => api.kept)
+    await issues.send(written('a'), () => api.kept)
     issues.amend('a', { title: 'Better', statusId: 'done' })
     issues.amend('a', { description: 'More' })
     issues.amend('other', { title: 'Not this one' })
     issues.amend('a', { project: null, deadline: '2026-01-01' })
     api.fail(new Error('No.'))
     await settle()
-    const { draft, project } = issues.refused('ada.team')
+    const { draft } = issues.refused('ada.team')
     assert.deepEqual(draft, { ...written('a').draft, title: 'Better', statusId: 'done', description: 'More', project: null })
-    assert.equal(project, undefined, 'the dialog asks for it now')
   })
 
   test('several that are refused are shown one after the other, and only to whoever wrote them', async () => {

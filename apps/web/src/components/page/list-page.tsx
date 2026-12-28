@@ -7,10 +7,13 @@ import styles from './list-page.module.css'
 /** For the empty and error states that fill `ListContent`. */
 export const listState = styles.state
 
-/** The frame of a page that lists things: its title and actions, then what the page puts under them. */
+/** For the element that holds what a page passes as `toolbar`. */
+export const listToolbar = styles.toolbar
+
+/** The frame of a page that lists things: one row to search, filter and act from, then what the page puts under it. */
 export function ListPage({
   title,
-  count,
+  toolbar,
   actions,
   team,
   className,
@@ -18,7 +21,7 @@ export function ListPage({
   ...props
 }: {
   title: string
-  count?: ReactNode
+  toolbar: ReactNode
   actions?: ReactNode
   /** The team this is a page of. Its own header already has the navigation button. */
   team?: Team
@@ -27,15 +30,9 @@ export function ListPage({
   return (
     <div {...props} className={[styles.page, className].filter(Boolean).join(' ')}>
       <header className={styles.header}>
-        <div className={styles.titleRow}>
-          {!team && <NavigationButton />}
-          <h1 className={styles.title}>{title}</h1>
-          {count !== undefined && (
-            <span className={styles.count} aria-live="polite">
-              {count}
-            </span>
-          )}
-        </div>
+        {!team && <NavigationButton />}
+        <h1 className="sr-only">{title}</h1>
+        {toolbar}
         {actions && <div className={styles.actions}>{actions}</div>}
       </header>
       {children}

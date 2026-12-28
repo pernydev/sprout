@@ -37,7 +37,30 @@
   --page-wide: 1320px; /* inbox, lists and grids, team pages, a project */
   --page-detail: 1140px; /* an issue: 760px of text, 40px gutters, 300px of properties */
   --page-form: 960px; /* settings, account, admin */
+
+  --radius-row: 8px;
+
+  /* Colours that mean something about an issue. Alike in lightness, so that neither shouts, except for urgent, which has
+     the most colour on the page to itself. */
+  --status-started: oklch(80% .135 85);
+  --status-done: oklch(70% .11 152);
+  --urgent: oklch(71% .17 42);
+
+  /* What floats over the page (menus, the command menu, messages) is a step lighter than any surface, with an edge that
+     can be seen. All mixed from the surface, so that they keep their distance from it in any theme. */
+  --overlay: color-mix(in oklab, var(--surface-raised) 96.5%, var(--foreground));
+  --overlay-line: color-mix(in oklab, var(--surface-raised) 91%, var(--foreground));
+  --overlay-hover: color-mix(in oklab, var(--surface-raised) 89%, var(--foreground));
+  --overlay-border: color-mix(in oklab, var(--surface-raised) 84%, var(--foreground));
 }
+
+/* A highlight is there at once and fades when the pointer leaves: the answer is immediate, the rest is calm. */
+@media (hover: hover) and (pointer: fine) {
+  :is(a, button):hover { --duration-instant: 0ms; --duration-fast: 0ms; }
+}
+/* Most things load faster than this, and are better off without a placeholder that only flashes by. */
+:is(div, ul)[aria-busy="true"] { animation: late 200ms step-end; }
+@keyframes late { from { opacity: 0; } to { opacity: 1; } }
 
 /* The foundation's dark blue fill, oklch(60% .19 258), gives white 13px labels only ~4:1. One step deeper keeps the same
    hue and chroma and clears AA: 5.3:1 at rest, 4.6:1 on the lighter hover step. Covers every accent fill (primary buttons,

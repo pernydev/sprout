@@ -147,8 +147,8 @@ export function IssuePreview({
         onBack={onBack}
         actions={
           <>
-            <BarButton label="Mark as unread" icon={Mail01Icon} onClick={onMarkUnread} />
-            <BarButton label="Delete notification" icon={Delete02Icon} onClick={onDelete} />
+            <BarButton label="Mark as unread" icon={Mail01Icon} shortcut="toggleRead" onClick={onMarkUnread} />
+            <BarButton label="Delete notification" icon={Delete02Icon} shortcut="remove" onClick={onDelete} />
             {!missing && openIssue}
           </>
         }
@@ -182,21 +182,21 @@ export function IssuePreview({
                   <dl className={styles.meta}>
                     <div className={styles.metaItem}>
                       <dt>Status</dt>
-                      <dd>
+                      <dd data-field="status">
                         <StatusGlyph status={issue.status} />
                         {issue.statusName}
                       </dd>
                     </div>
                     <div className={styles.metaItem}>
                       <dt>Priority</dt>
-                      <dd>
+                      <dd data-field="priority">
                         <PriorityGlyph priority={issue.priority} />
                         {PRIORITY_LABEL[issue.priority]}
                       </dd>
                     </div>
                     <div className={styles.metaItem}>
                       <dt>Assignee</dt>
-                      <dd>
+                      <dd data-field="assignee">
                         {issue.assignee ? (
                           <>
                             <Avatar name={issue.assignee.name} size="sm" className={styles.metaAvatar} />
@@ -210,7 +210,7 @@ export function IssuePreview({
                     {issue.project && (
                       <div className={styles.metaItem}>
                         <dt>Project</dt>
-                        <dd>{issue.project.name}</dd>
+                        <dd data-field="project">{issue.project.name}</dd>
                       </div>
                     )}
                   </dl>

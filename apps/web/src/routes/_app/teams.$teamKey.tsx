@@ -58,19 +58,21 @@ function TeamLayout() {
   }
   return (
     <>
-      <div className={styles.identity}><NavigationButton /><TeamIcon team={team} /><span className="truncate">{team.name}</span><TeamMenu key={team.id} team={team} /></div>
-      <nav aria-label="Team" className={styles.tabs}>
-        {([
-          ['Home', '/teams/$teamKey'],
-          ['Triage', '/teams/$teamKey/triage'],
-          ['Issues', '/teams/$teamKey/issues'],
-          ['Projects', '/teams/$teamKey/projects'],
-          ['Docs', '/teams/$teamKey/docs'],
-          ['Settings', '/teams/$teamKey/settings'],
-        ] as const).map(([label, to]) => (
-          <Link key={to} to={to} params={{ teamKey }} activeOptions={{ exact: true }} className={styles.tab}>{label}</Link>
-        ))}
-      </nav>
+      <header className={styles.bar}>
+        <NavigationButton />
+        <div className={styles.identity}><TeamIcon team={team} /><span className="truncate">{team.name}</span><TeamMenu key={team.id} team={team} /></div>
+        <nav aria-label="Team" className={styles.tabs}>
+          {([
+            ['Issues', '/teams/$teamKey/issues'],
+            ['Projects', '/teams/$teamKey/projects'],
+            ['Triage', '/teams/$teamKey/triage'],
+            ['Docs', '/teams/$teamKey/docs'],
+            ['Settings', '/teams/$teamKey/settings'],
+          ] as const).map(([label, to]) => (
+            <Link key={to} to={to} params={{ teamKey }} activeOptions={{ exact: true }} className={styles.tab}>{label}</Link>
+          ))}
+        </nav>
+      </header>
       <div key={path} className={styles.outlet}><Outlet /></div>
     </>
   )

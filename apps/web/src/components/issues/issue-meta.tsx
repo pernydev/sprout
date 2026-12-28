@@ -142,7 +142,7 @@ export const ISSUE_SORT_LABEL: Record<IssueSort, string> = {
 const newestFirst = (a: string, b: string) => Date.parse(b) - Date.parse(a)
 
 /** Most urgent, soonest due, or most recent first. Issues without a deadline come last; ties go by priority. */
-export function sortIssues(issues: ListedIssue[], sort: IssueSort) {
+export function sortIssues<T extends ListedIssue>(issues: T[], sort: IssueSort) {
   return [...issues].sort((a, b) => {
     let order = 0
     if (sort === 'deadline' && a.deadline !== b.deadline) {

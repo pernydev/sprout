@@ -1,9 +1,9 @@
-import { Folder01Icon, Search01Icon, Task01Icon } from '@hugeicons/core-free-icons'
+import { Search01Icon, Task01Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import toolbarStyles from '@/components/issues/issue-filters.module.css'
-import { useIssueFilters } from '@/components/issues/issue-filters'
-import { IssueList, IssueRowLayout } from '@/components/issues/issue-list'
+import { ResultCount, useIssueFilters } from '@/components/issues/issue-filters'
+import { IssueList, IssueRowLayout, groupIssues } from '@/components/issues/issue-list'
 import listStyles from '@/components/issues/issue-list.module.css'
 import { PRIORITY_LABEL, PriorityGlyph, StatusGlyph } from '@/components/issues/issue-meta'
 import { UnassignedMark } from '@/components/issues/issue-pickers'
@@ -15,7 +15,6 @@ import {
   DetailHeader,
   DetailLayout,
   DetailPage,
-  DetailSection,
   detailState,
   detailTitle,
 } from '@/components/page/detail-page'
@@ -25,7 +24,6 @@ import { STATUS, isProjectOverdue } from '@/components/projects/project-meta'
 import styles from '@/components/projects/project-page.module.css'
 import { ProjectProgress } from '@/components/projects/project-properties'
 import propertiesStyles from '@/components/projects/project-properties.module.css'
-import { ProjectSummary } from '@/components/projects/project-summary'
 import { TeamIcon } from '@/components/teams/team-icon'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import { Button } from '@/components/ui/button/button'
@@ -34,6 +32,7 @@ import { EmptyState } from '@/components/ui/empty-state/empty-state'
 import { Icon } from '@/components/ui/lib/icons'
 import { Property, PropertyList, PropertySection } from '@/components/ui/property'
 import propertyStyles from '@/components/ui/property.module.css'
+import { ReadMore } from '@/components/ui/read-more'
 import { SearchField } from '@/components/ui/search-field/search-field'
 import type { PublicProject } from '@/lib/api/client'
 import { publicProjectQuery } from '@/lib/api/queries'
@@ -105,32 +104,32 @@ function PublicIssues({ project, issues, truncated }: Pick<PublicProject, 'proje
       />
     )
   } else {
-    body = <IssueList issues={search.visible} heading="h3" Row={PublicIssueRow} />
+    body = <IssueList groups={groupIssues(search.visible, 'priority')} heading="h3" Row={PublicIssueRow} />
   }
 
   return (
-    <DetailSection id="project-issues" title="Issues" note={search.narrowed ? `${search.visible.length} of ${issues.length}` : project.issueCount}>
-      <div className={issuesStyles.issues}>
-        {issues.length > 0 && (
-          <div className={`${toolbarStyles.toolbar} ${issuesStyles.toolbar}`}>
-            <div className={toolbarStyles.search}>
-              <SearchField
-                label="Search this project's issues"
-                placeholder="Search issues"
-                value={search.query}
-                onValueChange={search.setQuery}
-              />
-            </div>
+    <section aria-labelledby="project-issues" className={issuesStyles.issues}>
+      <h2 id="project-issues" className="sr-only">Issues</h2>
+      {issues.length > 0 && (
+        <div className={`${toolbarStyles.toolbar} ${issuesStyles.toolbar}`}>
+          <div className={toolbarStyles.search}>
+            <SearchField
+              label="Search this project's issues"
+              placeholder="Search issues"
+              value={search.query}
+              onValueChange={search.setQuery}
+            />
           </div>
-        )}
-        {body}
-        {truncated && (
-          <p className={shellStyles.truncated}>
-            This page has {issues.length} of the {project.issueCount} issues: open ones first, then the most recently updated.
-          </p>
-        )}
-      </div>
-    </DetailSection>
+          <ResultCount shown={search.visible.length} total={issues.length} />
+        </div>
+      )}
+      {body}
+      {truncated && (
+        <p className={shellStyles.truncated}>
+          This page has {issues.length} of the {project.issueCount} issues: open ones first, then the most recently updated.
+        </p>
+      )}
+    </section>
   )
 }
 
@@ -140,13 +139,12 @@ function LoadedProject({ project, issues, truncated }: PublicProject) {
       label="Project"
       head={
         <>
-          <span className={styles.eyebrow}>
-            <Icon icon={Folder01Icon} size={14} />
-            Project
-          </span>
           <h1 className={detailTitle}>{project.name}</h1>
-          <ProjectSummary project={project} />
-          {project.description.trim() && <Markdown breaks>{project.description}</Markdown>}
+          {project.description.trim() && (
+            <ReadMore>
+              <Markdown breaks>{project.description}</Markdown>
+            </ReadMore>
+          )}
         </>
       }
       side={

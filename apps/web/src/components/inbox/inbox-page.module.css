@@ -5,8 +5,8 @@
 .page {
   /* The two frames scroll, and not the page. */
   --list-scrollbar-gutter: auto;
-  --row-hover: color-mix(in oklab, var(--border-strong) 35%, var(--surface-raised));
-  --row-selected: color-mix(in oklab, var(--control-on) 14%, var(--surface-raised));
+  --row-hover: color-mix(in oklab, var(--surface-raised) 97%, var(--foreground));
+  --row-selected: color-mix(in oklab, var(--surface-raised) 93%, var(--foreground));
 }
 
 .headerIcon {
@@ -37,23 +37,15 @@
 }
 
 /* Toolbar */
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 12px calc(var(--page-inset) + var(--gutter)) 16px;
-}
 .segments {
   flex: none;
 }
-/* The selected segment is the page's navy pill, as on Projects. */
 .segments button > span[aria-hidden="true"] {
   border-color: transparent;
-  background: color-mix(in oklab, var(--control-on) 14%, var(--surface));
+  background: color-mix(in oklab, var(--surface-raised) 89%, var(--foreground));
 }
 @media (pointer: fine) {
-  .toolbar .segments button {
+  .segments.segments button {
     min-height: 28px;
     padding: 0 10px;
   }
@@ -235,37 +227,21 @@
 }
 
 @container (max-width: 560px) {
-  .toolbar,
   .split,
   .alert {
     --gutter: 16px;
   }
-  .toolbar {
-    padding-block: 12px;
-  }
   /* Every toolbar control is a 40px target here, as on Issues. */
-  .toolbar .segments button {
+  .segments.segments button {
     min-height: 40px;
     padding: 0 12px;
-  }
-  .toolbar :global(button[aria-haspopup="menu"]) {
-    height: 40px;
   }
   .headerIcon {
     width: 40px;
     height: 40px;
   }
-  /* Icon-only here, so it matches its neighbours: no outline until hovered or pressed. */
-  .markAll {
-    width: 40px;
-    min-width: 40px;
-    height: 40px !important;
-    min-height: 40px;
-    padding: 0 !important;
-    border-color: transparent !important;
-    background: transparent !important;
-  }
-  .markAllText {
+  /* The menu beside it does the same. */
+  .markAll.markAll {
     display: none;
   }
   .clearFilters {
@@ -274,7 +250,8 @@
     justify-content: center;
     padding: 0;
   }
-  .clearText {
+  .clearText,
+  .segmentCount {
     display: none;
   }
   .clearIcon {
@@ -284,8 +261,3 @@
     padding-bottom: 16px;
   }
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .listFrame { animation: reveal var(--duration-standard) var(--ease-standard); }
-}
-@keyframes reveal { from { translate: 0 5px; opacity: .75; } }

@@ -25,22 +25,18 @@ export function TeamPlaceholder({
   const team = useTeam(teamKey)
   usePageTitle(team ? `${title} · ${team.name}` : undefined)
   return (
-    <section className={styles.page} aria-labelledby="team-placeholder-title">
-      <header className={styles.header}>
-        <h1 id="team-placeholder-title" className={styles.title}>{title}</h1>
-      </header>
-      <div className={styles.state}>
-        <Unavailable
-          icon={icon}
-          title={state}
-          description={detail}
-          action={
-            <ButtonLink data-primary to={link.to} params={{ teamKey }}>
-              {link.label}
-            </ButtonLink>
-          }
-        />
-      </div>
+    <section className={styles.state} aria-labelledby="team-placeholder-title">
+      <h1 id="team-placeholder-title" className="sr-only">{title}</h1>
+      <Unavailable
+        icon={icon}
+        title={state}
+        description={detail}
+        action={
+          <ButtonLink data-primary to={link.to} params={{ teamKey }}>
+            {link.label}
+          </ButtonLink>
+        }
+      />
     </section>
   )
 }

@@ -1,7 +1,7 @@
 import { PlusSignIcon, Search01Icon, Task01Icon } from '@hugeicons/core-free-icons'
 import { useRef, useState } from 'react'
 import { CreateButton } from '@/components/page/create-button'
-import { ListContent, ListPage, listState } from '@/components/page/list-page'
+import { ListContent, ListPage, listState, listToolbar } from '@/components/page/list-page'
 import { Button } from '@/components/ui/button/button'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
@@ -11,8 +11,9 @@ import type { Team } from '@/lib/api/client'
 import { type SyncedIssue, useIssues, useSyncStatus } from '@/lib/sync'
 import { CreateIssueDialog } from './create-issue-dialog'
 import { IssueToolbar, useIssueFiltersInAddress } from './issue-filters'
-import { IssueList, IssueListLoading } from './issue-list'
+import { IssueListLoading } from './issue-list'
 import type { IssueSearch } from './issue-search'
+import { IssueWorkList } from './issue-work-list'
 
 const NO_ISSUES: SyncedIssue[] = []
 
@@ -71,18 +72,16 @@ export function IssuesPage({
       />
     )
   } else {
-    body = <IssueList issues={filters.visible} sort={filters.sorting?.sort} onCreate={(statusId) => setCreating({ statusId })} />
+    body = <IssueWorkList issues={filters.visible} sort={filters.sorting?.sort} onCreate={(statusId) => setCreating({ statusId })} />
   }
 
   return (
     <ListPage
       title="Issues"
       team={team}
-      count={issues && (filters.narrowed ? `${filters.visible.length} of ${all.length}` : all.length)}
-      actions={<CreateButton label="New issue" onClick={() => setCreating({})} />}
+      toolbar={<IssueToolbar issues={all} state={filters} searchLabel="Search issues" searchRef={searchRef} className={listToolbar} />}
+      actions={<CreateButton label="New issue" shortcut="create" onClick={() => setCreating({})} />}
     >
-      <IssueToolbar issues={all} state={filters} searchLabel="Search issues" searchRef={searchRef} />
-
       <ListContent>{body}</ListContent>
 
       <CreateIssueDialog

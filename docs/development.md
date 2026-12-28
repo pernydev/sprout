@@ -97,6 +97,7 @@ apps/web                 React single-page app
   src/components         App components, one folder per feature; ui/ holds the shared ones (see its README)
   src/index.css          Theme: Tailwind setup and Sprout's changes to ui/foundation.css
   src/lib/api            client.ts calls the API; queries.ts wraps it in query hooks
+  src/lib/shortcuts.ts   Every keyboard shortcut. The hints in menus and the list behind "?" come from here too
 apps/api                 HTTP API
   src/routes             Endpoints: auth, teams, issues, statuses, labels, API tokens
   src/mcp.ts             MCP server at /api/mcp, built on those endpoints

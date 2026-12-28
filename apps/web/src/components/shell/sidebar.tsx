@@ -6,6 +6,7 @@ import {
   Logout03Icon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
+  Search01Icon,
   Plant01Icon,
   Settings02Icon,
   Task01Icon,
@@ -16,16 +17,22 @@ import {
 } from '@hugeicons/core-free-icons'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { byStatusAndName, isProjectOpen } from '@/components/projects/project-meta'
 import { TeamIcon } from '@/components/teams/team-icon'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import menuStyles from '@/components/ui/dropdown-menu/dropdown-menu.module.css'
 import { Icon } from '@/components/ui/lib/icons'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
-import { api } from '@/lib/api/client'
+import { api, type Project, type Team } from '@/lib/api/client'
 import { sessionQuery, workspacesQuery } from '@/lib/api/queries'
+import { commands } from '@/components/commands/commands'
+import { KeyHint, Keys } from '@/components/ui/keys'
+import { pressToOpen } from '@/lib/press-to-open'
 import { useSession } from '@/lib/session'
+import type { ShortcutId } from '@/lib/shortcuts'
+import { createStore, useStore } from '@/lib/store'
 import { useJoinTeam, useMembers, useNotifications, useProjects, useRepositories, useSyncStatus, useTeams } from '@/lib/sync'
 import { sync } from '@/lib/sync/browser'
 import styles from './sidebar.module.css'
@@ -33,18 +40,18 @@ import styles from './sidebar.module.css'
 export type NavKey = 'inbox' | 'issues' | 'projects' | 'pull-requests'
 
 const NAV = [
-  { key: 'inbox', label: 'Inbox', to: '/inbox', icon: InboxIcon },
-  { key: 'issues', label: 'Issues', to: '/issues', icon: Task01Icon },
-  { key: 'projects', label: 'Projects', to: '/projects', icon: Folder01Icon },
+  { key: 'inbox', label: 'Inbox', to: '/inbox', icon: InboxIcon, shortcut: 'goInbox' },
+  { key: 'issues', label: 'Issues', to: '/issues', icon: Task01Icon, shortcut: 'goIssues' },
+  { key: 'projects', label: 'Projects', to: '/projects', icon: Folder01Icon, shortcut: 'goProjects' },
   // Only once a repository is shown.
-  { key: 'pull-requests', label: 'Pull requests', to: '/pull-requests', icon: GitPullRequestIcon },
+  { key: 'pull-requests', label: 'Pull requests', to: '/pull-requests', icon: GitPullRequestIcon, shortcut: 'goPulls' },
 ] as const
 
-/** In the icon-only rail every row names itself in a tooltip; at full width the label is already visible. */
-function RailTip({ show, label, children }: { show: boolean; label: string; children: ReactElement }) {
-  if (!show) return children
+/** In the icon-only rail every row names itself in a tooltip; at full width it only teaches the keys, if it has any. */
+function RailTip({ show, label, shortcut, children }: { show: boolean; label: string; shortcut?: ShortcutId; children: ReactElement }) {
+  if (!show && !shortcut) return children
   return (
-    <Tooltip content={label} side="right">
+    <Tooltip content={shortcut ? <KeyHint id={shortcut}>{label}</KeyHint> : label} side="right">
       {children}
     </Tooltip>
   )
@@ -216,27 +223,58 @@ function AccountMenu() {
   )
 }
 
-function Teams({ onCreateTeam, onNavigate, collapsed }: { onCreateTeam: () => void; onNavigate?: () => void; collapsed: boolean }) {
+const projectsOf = (team: Team, projects: Project[]) => projects.filter((project) => project.teams.some(({ id }) => id === team.id))
+
+/** A project is in the list once for each of its teams. Only the one under the team it was opened from is marked. */
+const openedFrom = createStore<string | undefined>(undefined)
+
+const FOLDED_KEY = 'sprout.sidebar.folded'
+/** Stands for the whole list of teams among the IDs of the teams that are folded. */
+const ALL_TEAMS = 'teams'
+
+function useFolded() {
+  const [folded, setFolded] = useState<string[]>(() => JSON.parse(window.localStorage.getItem(FOLDED_KEY) ?? '[]'))
+  function toggle(id: string) {
+    const next = folded.includes(id) ? folded.filter((one) => one !== id) : [...folded, id]
+    window.localStorage.setItem(FOLDED_KEY, JSON.stringify(next))
+    setFolded(next)
+  }
+  return { folded, toggle }
+}
+
+/** The teams you are in, each above its open projects. */
+function Teams({
+  onCreateTeam,
+  onNavigate,
+  collapsed,
+  projects,
+  folded,
+  onToggle,
+  marked,
+}: {
+  onCreateTeam: () => void
+  onNavigate?: () => void
+  collapsed: boolean
+  projects: Project[]
+  folded: string[]
+  onToggle: (id: string) => void
+  /** The project on the screen, and the team to show that under. */
+  marked?: { teamId: string; projectId?: string }
+}) {
   const teams = useTeams()
-  const projects = useProjects() ?? []
   const { state, retry } = useSyncStatus()
-  const [open, setOpen] = useState(true)
+  const open = !folded.includes(ALL_TEAMS)
   const joined = (teams ?? []).filter((team) => team.joined)
   const openingDialog = useRef(false)
   const join = useJoinTeam()
 
   return (
     <section className={styles.section}>
-      <button
-        type="button"
-        className={styles.sectionHead}
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
+      <button type="button" className={styles.sectionHead} aria-expanded={open} onClick={() => onToggle(ALL_TEAMS)}>
         Teams
-        <Icon icon={ArrowDown01Icon} size={14} className={styles.sectionChevron} />
+        <Icon icon={ArrowDown01Icon} size={14} className={styles.chevron} />
       </button>
-      <div className={styles.teamList} inert={!open && !collapsed}>
+      <div className={styles.folding} inert={!open && !collapsed}>
         <ul className={styles.list} aria-label={collapsed ? 'Teams' : undefined}>
           {!teams && state !== 'failed'
             ? Array.from({ length: 2 }, (_, index) => (
@@ -246,27 +284,59 @@ function Teams({ onCreateTeam, onNavigate, collapsed }: { onCreateTeam: () => vo
                 </li>
               ))
             : joined.map((team) => {
-                const count = projects.filter((project) => project.teams.some((t) => t.id === team.id)).length
+                const own = collapsed ? [] : projectsOf(team, projects)
+                const isFolded = folded.includes(team.id)
                 return (
                   <li key={team.id}>
-                    <RailTip show={collapsed} label={team.name}>
-                    <Link
-                      to="/teams/$teamKey"
-                      params={{ teamKey: team.key }}
-                      className={styles.item}
-                      activeProps={{ 'data-active': true }}
-                      aria-label={collapsed ? team.name : undefined}
-                      onClick={onNavigate}
-                    >
-                      <TeamIcon team={team} />
-                      <span className={styles.itemLabel}>{team.name}</span>
-                      {count > 0 && (
-                        <span className={styles.count} aria-label={`${count} projects`}>
-                          {count}
-                        </span>
+                    <div className={styles.team}>
+                      <RailTip show={collapsed} label={team.name}>
+                        <Link
+                          to="/teams/$teamKey"
+                          params={{ teamKey: team.key }}
+                          className={styles.item}
+                          activeProps={{ 'data-active': true }}
+                          aria-label={collapsed ? team.name : undefined}
+                          {...pressToOpen(onNavigate)}
+                        >
+                          <TeamIcon team={team} />
+                          <span className={styles.itemLabel}>{team.name}</span>
+                        </Link>
+                      </RailTip>
+                      {own.length > 0 && (
+                        <button
+                          type="button"
+                          className={styles.fold}
+                          aria-label={`Projects of ${team.name}`}
+                          aria-expanded={!isFolded}
+                          onClick={() => onToggle(team.id)}
+                        >
+                          <Icon icon={ArrowDown01Icon} size={14} className={styles.chevron} />
+                        </button>
                       )}
-                    </Link>
-                    </RailTip>
+                    </div>
+                    {own.length > 0 && (
+                      <div className={styles.folding} inert={isFolded}>
+                        <ul className={`${styles.list} ${styles.projects}`} aria-label={`Projects of ${team.name}`}>
+                          {own.map((project) => (
+                            <li key={project.id}>
+                              <Link
+                                to="/projects/$projectId"
+                                params={{ projectId: project.id }}
+                                className={styles.item}
+                                data-active={(marked?.teamId === team.id && marked.projectId === project.id) || undefined}
+                                title={project.name}
+                                {...pressToOpen(() => {
+                                  openedFrom.set(team.id)
+                                  onNavigate?.()
+                                })}
+                              >
+                                <span className={styles.itemLabel}>{project.name}</span>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </li>
                 )
               })}
@@ -298,6 +368,7 @@ function Teams({ onCreateTeam, onNavigate, collapsed }: { onCreateTeam: () => vo
 /**
  * Workspace switcher, the workspace's pages, the teams you are in, and your account.
  * With `onToggleCollapsed` it can fold to an icon-only rail (`collapsed`).
+ * `onNavigate` is called as something is opened from it, for the drawer to get out of the way.
  */
 export function Sidebar({
   onCreateTeam,
@@ -314,6 +385,17 @@ export function Sidebar({
 }) {
   const unread = (useNotifications() ?? []).filter((item) => !item.read).length
   const showsPulls = (useRepositories()?.length ?? 0) > 0 || active === 'pull-requests'
+  const { folded, toggle } = useFolded()
+  const allProjects = useProjects()
+  const teams = useTeams() ?? []
+  const projects = useMemo(() => (allProjects ?? []).filter(isProjectOpen).sort(byStatusAndName), [allProjects])
+  const { projectId } = useParams({ strict: false })
+  const fromTeam = useStore(openedFrom, (value) => value)
+  const placesOfProject =
+    collapsed || folded.includes(ALL_TEAMS)
+      ? []
+      : teams.filter((team) => team.joined && !folded.includes(team.id) && projectsOf(team, projects).some(({ id }) => id === projectId))
+  const markedTeam = placesOfProject.find(({ id }) => id === fromTeam) ?? placesOfProject[0]
   const toggleLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
 
   return (
@@ -321,7 +403,7 @@ export function Sidebar({
       <div className={styles.top}>
         <WorkspaceSwitcher />
         {onToggleCollapsed && (
-          <Tooltip content={toggleLabel} side={collapsed ? 'right' : 'bottom'}>
+          <Tooltip content={<KeyHint id="sidebar">{toggleLabel}</KeyHint>} side={collapsed ? 'right' : 'bottom'}>
             <button
               type="button"
               className={styles.collapse}
@@ -337,18 +419,31 @@ export function Sidebar({
 
       <nav className={styles.scroll} aria-label="Workspace">
         <ul className={styles.list}>
+          <li>
+            <RailTip show={collapsed} label="Search" shortcut={collapsed ? 'commands' : undefined}>
+              <button type="button" className={styles.item} aria-label="Search and run commands" onClick={() => {
+                onNavigate?.()
+                commands.set({ issues: [] })
+              }}>
+                <Icon icon={Search01Icon} size={16} className={styles.itemIcon} />
+                <span className={styles.itemLabel}>Search</span>
+                <span className={styles.itemKeys}><Keys id="commands" /></span>
+              </button>
+            </RailTip>
+          </li>
           {NAV.filter((item) => item.key !== 'pull-requests' || showsPulls).map((item) => {
-            const current = item.key === active
+            const current = item.key === active && !(item.key === 'projects' && markedTeam)
             return (
               <li key={item.key}>
-                <RailTip show={collapsed} label={item.label}>
+                <RailTip show={collapsed} label={item.label} shortcut={item.shortcut}>
                   <Link
                     to={item.to}
+                    activeOptions={{ exact: true }}
                     className={styles.item}
                     data-active={current || undefined}
                     aria-current={current ? 'page' : undefined}
                     aria-label={collapsed ? item.label : undefined}
-                    onClick={onNavigate}
+                    {...pressToOpen(onNavigate)}
                   >
                     <Icon icon={item.icon} size={16} className={styles.itemIcon} />
                     <span className={styles.itemLabel}>{item.label}</span>
@@ -364,7 +459,15 @@ export function Sidebar({
           })}
         </ul>
 
-        <Teams onCreateTeam={onCreateTeam} onNavigate={onNavigate} collapsed={collapsed} />
+        <Teams
+          onCreateTeam={onCreateTeam}
+          onNavigate={onNavigate}
+          collapsed={collapsed}
+          projects={projects}
+          folded={folded}
+          onToggle={toggle}
+          marked={markedTeam && { teamId: markedTeam.id, projectId }}
+        />
       </nav>
 
       <div className={styles.bottom}>

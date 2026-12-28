@@ -1,16 +1,19 @@
 import { PlusSignIcon, Search01Icon, Task01Icon } from '@hugeicons/core-free-icons'
+import { useRef } from 'react'
 import { IssueToolbar, useIssueFilters } from '@/components/issues/issue-filters'
-import { IssueList } from '@/components/issues/issue-list'
-import { DetailSection } from '@/components/page/detail-page'
+import { IssueWorkList } from '@/components/issues/issue-work-list'
 import { Button } from '@/components/ui/button/button'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
 import { Icon } from '@/components/ui/lib/icons'
+import { useSearchShortcut } from '@/hooks/use-search-shortcut'
 import type { Issue } from '@/lib/types'
 import styles from './project-issues.module.css'
 
 /** The project's issues, with the same rows, groups, search and filters as the Issues page. */
 export function ProjectIssues({ issues, onCreate }: { issues: Issue[]; onCreate: (statusId?: string) => void }) {
   const filters = useIssueFilters(issues)
+  const searchRef = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchRef)
 
   let body
   if (issues.length === 0) {
@@ -43,17 +46,16 @@ export function ProjectIssues({ issues, onCreate }: { issues: Issue[]; onCreate:
       />
     )
   } else {
-    body = <IssueList issues={filters.visible} heading="h3" onCreate={onCreate} />
+    body = <IssueWorkList issues={filters.visible} heading="h3" onCreate={onCreate} />
   }
 
   return (
-    <DetailSection id="project-issues" title="Issues" note={filters.narrowed ? `${filters.visible.length} of ${issues.length}` : issues.length}>
-      <div className={styles.issues}>
-        {issues.length > 0 && (
-          <IssueToolbar issues={issues} state={filters} searchLabel="Search this project's issues" usedLabelsOnly className={styles.toolbar} />
-        )}
-        {body}
-      </div>
-    </DetailSection>
+    <section aria-labelledby="project-issues" className={styles.issues}>
+      <h2 id="project-issues" className="sr-only">Issues</h2>
+      {issues.length > 0 && (
+        <IssueToolbar issues={issues} state={filters} searchLabel="Search this project's issues" searchRef={searchRef} usedLabelsOnly className={styles.toolbar} />
+      )}
+      {body}
+    </section>
   )
 }

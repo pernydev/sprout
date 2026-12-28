@@ -1,18 +1,11 @@
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
-import { Link } from '@tanstack/react-router'
-import { AnimatePresence, motion } from 'motion/react'
-import { type ComponentType, type ReactNode, memo } from 'react'
+import type { CSSProperties, ComponentProps, ComponentType, ReactNode } from 'react'
 import { Icon } from '@/components/ui/lib/icons'
-import { rowMotion } from '@/components/ui/row-motion'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
-import type { IssuePatch } from '@/lib/api/client'
 import { formatDeadline } from '@/lib/dates'
-import { useUpdateListedIssue } from '@/lib/sync'
 import type { ListedIssue } from '@/lib/types'
 import styles from './issue-list.module.css'
 import { ISSUE_GROUP_ORDER, StatusGlyph, type IssueSort, isOverdue, sortIssues } from './issue-meta'
-import { AssigneePicker, PriorityPicker, StatusPicker } from './issue-pickers'
-import { newIssues, useIssueAddress } from './new-issues'
 
 /**
  * At most two labels on a row; the rest are summed up as "+N" with every name in its tooltip.
@@ -25,7 +18,7 @@ function Labels({ labels }: { labels: ListedIssue['labels'] }) {
   const rest = labels.length - shown.length
   const names = labels.map((label) => label.name).join(', ')
   return (
-    <span className={styles.labels} title={names}>
+    <span className={styles.labels} data-field="labels" title={names}>
       {/* Read out whole whatever the width; the chips below are only the visible summary. */}
       <span className={styles.srOnly}>Labels: {names}</span>
       {shown.map((label, index) => (
@@ -62,23 +55,28 @@ function SublineLabel({ labels }: { labels: ListedIssue['labels'] }) {
 /** How a row is laid out. Whether its cells can be changed, and where it leads, is up to the list. */
 export function IssueRowLayout({
   issue,
+  check,
   priority,
   status,
   assignee,
   link,
+  ...props
 }: {
   issue: ListedIssue
+  /** For selecting it, in the gutter. */
+  check?: ReactNode
   priority: ReactNode
   status: ReactNode
   assignee: ReactNode
   /** The title, as a link with the class `issueTitle`. */
   link: ReactNode
-}) {
+} & ComponentProps<'li'>) {
   const overdue = isOverdue(issue)
   const due = issue.deadline ? formatDeadline(issue.deadline) : null
 
   return (
-    <motion.li {...rowMotion} className={styles.row} data-overdue={overdue || undefined}>
+    <li {...props} className={styles.row} data-status={issue.status} data-overdue={overdue || undefined}>
+      {check}
       <span className={styles.cellPriority}>
         {priority}
       </span>
@@ -97,7 +95,7 @@ export function IssueRowLayout({
         </span>
       </span>
       <Labels labels={issue.labels} />
-      <span className={styles.due}>
+      <span className={styles.due} data-field="deadline">
         {due && (
           <span title={overdue ? `Overdue, due ${due}` : `Due ${due}`}>
             {due}
@@ -107,50 +105,25 @@ export function IssueRowLayout({
       <span className={styles.cellAssignee}>
         {assignee}
       </span>
-    </motion.li>
+    </li>
   )
 }
 
-/** Lists can be long, and are drawn again whenever anyone changes an issue in them. */
-const IssueRow = memo(function IssueRow({ issue }: { issue: ListedIssue }) {
-  const { key, id = key } = issue
-  const update = useUpdateListedIssue()
-  const address = useIssueAddress(issue)
-
-  function change(patch: IssuePatch) {
-    newIssues.amend(id, patch)
-    update.mutate({ id, patch })
-  }
-  return (
-    <IssueRowLayout
-      issue={issue}
-      priority={<PriorityPicker value={issue.priority} onChange={(priority) => change({ priority })} />}
-      status={<StatusPicker issue={issue} onChange={change} />}
-      assignee={<AssigneePicker value={issue.assignee} onChange={(assignee) => change({ assignee })} />}
-      link={
-        <Link to="/issues/$issueKey" params={{ issueKey: address }} className={styles.issueTitle}>
-          {issue.title}
-        </Link>
-      }
-    />
-  )
-})
-
-function Group({
+function Group<T extends ListedIssue>({
   issues,
   heading: Heading,
   Row,
   onCreate,
 }: {
   /** At least one. They all have the same status. */
-  issues: ListedIssue[]
+  issues: T[]
   heading: 'h2' | 'h3'
-  Row: ComponentType<{ issue: ListedIssue }>
+  Row: ComponentType<{ issue: T }>
   onCreate?: () => void
 }) {
   const { status, statusId, statusName: label } = issues[0]
   return (
-    <section className={styles.group} aria-labelledby={`group-${statusId}`}>
+    <section className={styles.group} data-status={status} style={{ '--rows': issues.length } as CSSProperties} aria-labelledby={`group-${statusId}`}>
       <div className={styles.groupHead}>
         <StatusGlyph status={status} />
         <Heading id={`group-${statusId}`} className={styles.groupTitle}>
@@ -166,37 +139,35 @@ function Group({
         )}
       </div>
       <ul className={styles.rows}>
-        <AnimatePresence initial={false} mode="popLayout">
-          {issues.map((issue) => (
-            <Row key={issue.id ?? issue.key} issue={issue} />
-          ))}
-        </AnimatePresence>
+        {issues.map((issue) => (
+          <Row key={issue.id ?? issue.key} issue={issue} />
+        ))}
       </ul>
     </section>
   )
 }
 
-/** Issues in status groups: active work first, and by default the most urgent first within a group. */
-export function IssueList({
-  issues,
+/** Issues by status: active work first, and in each group in the order asked for. */
+export const groupIssues = <T extends ListedIssue>(issues: T[], sort: IssueSort) =>
+  [...new Set(issues.map((issue) => issue.statusId))]
+    .map((statusId) => sortIssues(issues.filter((issue) => issue.statusId === statusId), sort))
+    .sort(([a], [b]) => ISSUE_GROUP_ORDER.indexOf(a.status) - ISSUE_GROUP_ORDER.indexOf(b.status) || a.statusPosition - b.statusPosition)
+
+/** Issues in status groups, to read. `IssueWorkList` is the one to work in. */
+export function IssueList<T extends ListedIssue>({
+  groups,
   heading = 'h2',
-  sort = 'priority',
-  Row = IssueRow,
+  Row,
   onCreate,
 }: {
-  issues: ListedIssue[]
-  /** The order within each group. */
-  sort?: IssueSort
+  groups: T[][]
   /** Level of the group headings, to suit the page around the list. */
   heading?: 'h2' | 'h3'
-  /** Draws one issue. By default its priority, status and assignee can be changed from the row. */
-  Row?: ComponentType<{ issue: ListedIssue }>
+  /** Draws one issue. */
+  Row: ComponentType<{ issue: T }>
   /** Called by a group's "+" button, which is only there with this. */
   onCreate?: (statusId: string) => void
 }) {
-  const groups = [...new Set(issues.map((issue) => issue.statusId))]
-    .map((statusId) => sortIssues(issues.filter((issue) => issue.statusId === statusId), sort))
-    .sort(([a], [b]) => ISSUE_GROUP_ORDER.indexOf(a.status) - ISSUE_GROUP_ORDER.indexOf(b.status) || a.statusPosition - b.statusPosition)
   return (
     <div className={styles.groups}>
       {groups.map((group) => (

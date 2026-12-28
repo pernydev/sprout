@@ -18,24 +18,15 @@
 }
 .header {
   display: flex;
-  min-height: 40px;
   flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 20px calc(var(--page-inset) + var(--gutter)) 4px;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px calc(var(--page-inset) + var(--gutter));
   overflow: hidden;
 }
-.titleRow { display: flex; min-width: 0; align-items: center; gap: 8px; }
-.title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 500;
-  letter-spacing: -.02em;
-  line-height: 1.3;
-}
-.count { color: var(--text-muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.header > .toolbar { display: flex; min-width: 0; flex: 1; flex-wrap: nowrap; align-items: center; gap: 8px; }
+/* As high as the search and filters beside them. */
+.actions button { --button-size: 36px; }
 .actions { display: flex; flex: none; align-items: center; gap: 8px; }
 
 .content {
@@ -47,8 +38,13 @@
 }
 .state { height: 100%; justify-content: center; }
 
+/* Not enough room for one row. What is in the toolbar shares the first with the buttons around it, and the filters have the next. */
+@container (max-width: 1020px) {
+  .header { flex-wrap: wrap; align-items: center; }
+  .header > .toolbar { display: contents; }
+  .actions { margin-left: auto; }
+}
 /* On the children, because a container query cannot style its own container. */
 @container (max-width: 560px) {
   .header, .content { --gutter: 16px; }
-  .header { padding-top: 8px; }
 }

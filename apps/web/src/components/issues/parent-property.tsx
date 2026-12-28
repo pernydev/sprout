@@ -1,15 +1,14 @@
 import { Cancel01Icon, Edit02Icon, HierarchyIcon, MoreHorizontalIcon } from '@hugeicons/core-free-icons'
-import * as Menu from '@radix-ui/react-dropdown-menu'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { PickDialog } from '@/components/pull-requests/pick-dialog'
-import menuStyles from '@/components/ui/dropdown-menu/dropdown-menu.module.css'
+import { ActionItem, ActionMenu } from '@/components/ui/action-menu'
 import { Icon } from '@/components/ui/lib/icons'
-import optionStyles from '@/components/ui/option-menu.module.css'
 import { Property } from '@/components/ui/property'
 import propertyStyles from '@/components/ui/property.module.css'
 import { useIssues, useUpdateIssue } from '@/lib/sync'
 import type { Issue, IssueRef } from '@/lib/types'
+import { useChangeIssues } from './change-issues'
 import { StatusGlyph } from './issue-meta'
 import { useIssueAddress } from './new-issues'
 import styles from './sub-issues.module.css'
@@ -53,6 +52,19 @@ export function ParentProperty({ issue }: { issue: Issue }) {
   const { parent } = issue
   const [choosing, setChoosing] = useState(false)
   const update = useUpdateIssue(issue.id, { isSilent: true })
+  const { remember } = useChangeIssues()
+
+  function change(next: IssueRef | null) {
+    update.mutate(
+      { parent: next },
+      {
+        onSuccess: () => {
+          remember([{ issue, patch: { parent: next } }], `parent of ${issue.key}`)
+          close()
+        },
+      },
+    )
+  }
 
   function close() {
     setChoosing(false)
@@ -60,8 +72,7 @@ export function ParentProperty({ issue }: { issue: Issue }) {
   }
 
   function choose({ id, key, title, status }: Issue) {
-    if (update.isPending) return
-    update.mutate({ parent: { id, key, title, status } }, { onSuccess: close })
+    if (!update.isPending) change({ id, key, title, status })
   }
 
   return (
@@ -69,37 +80,21 @@ export function ParentProperty({ issue }: { issue: Issue }) {
       {parent ? (
         <span className={styles.parent}>
           <ParentLink parent={parent} />
-          <Menu.Root>
-            <Menu.Trigger asChild>
+          <ActionMenu
+            label="Change or remove the parent"
+            trigger={
               <button type="button" className={styles.parentActions} aria-label="Change or remove the parent">
                 <Icon icon={MoreHorizontalIcon} size={16} />
               </button>
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Content
-                className={`${menuStyles.menu} ${optionStyles.menu}`}
-                align="end"
-                sideOffset={6}
-                collisionPadding={12}
-              >
-                <Menu.Item className={`${menuStyles.item} ${optionStyles.item}`} onSelect={() => setChoosing(true)}>
-                  <span className={`${menuStyles.icon} ${optionStyles.icon}`} aria-hidden="true">
-                    <Icon icon={Edit02Icon} size={16} />
-                  </span>
-                  <span className={optionStyles.label}>Change parent</span>
-                </Menu.Item>
-                <Menu.Item
-                  className={`${menuStyles.item} ${optionStyles.item}`}
-                  onSelect={() => update.mutate({ parent: null })}
-                >
-                  <span className={`${menuStyles.icon} ${optionStyles.icon}`} aria-hidden="true">
-                    <Icon icon={Cancel01Icon} size={16} />
-                  </span>
-                  <span className={optionStyles.label}>Remove parent</span>
-                </Menu.Item>
-              </Menu.Content>
-            </Menu.Portal>
-          </Menu.Root>
+            }
+          >
+            <ActionItem icon={<Icon icon={Edit02Icon} size={16} />} onSelect={() => setChoosing(true)}>
+              Change parent
+            </ActionItem>
+            <ActionItem icon={<Icon icon={Cancel01Icon} size={16} />} onSelect={() => change(null)}>
+              Remove parent
+            </ActionItem>
+          </ActionMenu>
         </span>
       ) : (
         <button type="button" className={propertyStyles.button} aria-label="Parent: none" onClick={() => setChoosing(true)}>

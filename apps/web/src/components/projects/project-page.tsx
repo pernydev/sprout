@@ -1,4 +1,4 @@
-import { Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
+import { Search01Icon } from '@hugeicons/core-free-icons'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { CreateIssueDialog } from '@/components/issues/create-issue-dialog'
@@ -25,7 +25,6 @@ import { ProjectIssues } from './project-issues'
 import { LoadingProject } from './project-loading'
 import styles from './project-page.module.css'
 import { ProjectProperties } from './project-properties'
-import { ProjectSummary } from './project-summary'
 import { PublicBadge } from './public-badge'
 import { ShareProject } from './share-project'
 
@@ -38,10 +37,6 @@ function LoadedProject({ project, onCreate }: { project: Project; onCreate: (sta
       label="Project"
       head={
         <>
-          <span className={styles.eyebrow}>
-            <Icon icon={Folder01Icon} size={14} />
-            Project
-          </span>
           <EditableText
             value={project.name}
             onCommit={(name) => update.mutateAsync({ name })}
@@ -50,8 +45,12 @@ function LoadedProject({ project, onCreate }: { project: Project; onCreate: (sta
             maxLength={60}
             className={detailTitle}
           />
-          <ProjectSummary project={project} />
-          <EditableMarkdown value={project.description} onSave={(description) => update.mutateAsync({ description })} maxLength={20_000} />
+          <EditableMarkdown
+            startsShort
+            value={project.description}
+            onSave={(description) => update.mutateAsync({ description })}
+            maxLength={20_000}
+          />
         </>
       }
       side={
@@ -117,7 +116,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           <>
             {project.publicSince && <PublicBadge />}
             <ShareProject project={project} />
-            <CreateButton label="New issue" onClick={() => create()} />
+            <CreateButton label="New issue" shortcut="create" onClick={() => create()} />
           </>
         )}
       </DetailHeader>

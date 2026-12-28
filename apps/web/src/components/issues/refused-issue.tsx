@@ -1,13 +1,15 @@
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useViewer } from '@/lib/session'
+import { useStore } from '@/lib/store'
 import { useIssue } from '@/lib/sync'
+import { showFailure } from '@/lib/toasts'
 import { CreateIssueDialog } from './create-issue-dialog'
-import { type RefusedIssue, newIssues, useRefusedIssue } from './new-issues'
+import { type RefusedIssue, isWriting, newIssues, useRefusedIssue } from './new-issues'
 
 /**
  * Opens the "New issue" dialog again for an issue that was refused, with all that was typed, wherever the person
- * is by now. `openedId` is the issue whose page is open. If it is this one, the page stays until that is decided.
+ * is by now, or once they are done with the one they are writing. `openedId` is the issue whose page is open. If it is this one, the page stays until that is decided.
  */
 export function RefusedIssueDialog({ openedId }: { openedId: string | undefined }) {
   const refused = useRefusedIssue(useViewer())
@@ -19,12 +21,14 @@ export function RefusedIssueDialog({ openedId }: { openedId: string | undefined 
   // If it turns out to be saved only after the dialog has opened, someone may be typing there.
   const [asked, setAsked] = useState<RefusedIssue | null>(null)
   if (refused && !isSaved && asked !== refused) setAsked(refused)
-  const isOpen = refused !== null && asked === refused
+  const isAsked = refused !== null && asked === refused
+  const hasToWait = useStore(isWriting, (value) => value)
 
   // If it is saved already, only the answer got lost.
   useEffect(() => {
-    if (refused && !isOpen) newIssues.discard(refused.draft.id)
-  }, [refused, isOpen])
+    if (refused && !isAsked) newIssues.discard(refused.draft.id)
+    else if (refused && hasToWait) showFailure(`“${refused.draft.title}” could not be created. It opens again when you close this.`)
+  }, [refused, isAsked, hasToWait])
 
   function close() {
     if (!refused) return
@@ -35,9 +39,8 @@ export function RefusedIssueDialog({ openedId }: { openedId: string | undefined 
 
   return (
     <CreateIssueDialog
-      open={isOpen}
+      open={isAsked && !hasToWait}
       refused={refused ?? undefined}
-      project={refused?.project}
       parent={parent ?? undefined}
       onOpenChange={close}
     />

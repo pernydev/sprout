@@ -84,6 +84,9 @@
 .page:not([data-wide]) :is(.head, .main) { max-width: calc(760px + 2 * var(--gutter)); justify-self: center; }
 .head { display: grid; grid-area: head; gap: 10px; align-content: start; padding-top: 36px; }
 .main { grid-area: main; padding-top: 28px; padding-bottom: 48px; }
+/* What these pages are for is the list, so it starts higher up. */
+.page[data-wide] .head { padding-top: 20px; }
+.page[data-wide] .main { padding-top: 16px; }
 .side { grid-area: side; min-width: 0; border-left: 1px solid var(--border-subtle); }
 .sideInner { position: sticky; top: 0; display: grid; gap: 28px; padding: 24px 20px 32px; }
 

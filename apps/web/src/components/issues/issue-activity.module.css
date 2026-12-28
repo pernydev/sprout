@@ -58,7 +58,7 @@
 .comment .files { margin-top: 8px; }
 .replies { display: grid; gap: 12px; margin: 12px -14px 0; padding: 12px 14px 0; border-top: 1px solid var(--border-subtle); list-style: none; }
 .reply { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; }
-.replyAvatar { width: 22px; height: 22px; font-size: 10px; }
+.replyAvatar { width: 22px; height: 22px; font-size: 9px; }
 .replyMain { min-width: 0; }
 .replyArea { margin-top: 4px; }
 .replyArea:has(form) { margin: 10px -8px 8px; }

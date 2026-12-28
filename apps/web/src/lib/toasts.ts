@@ -1,30 +1,28 @@
-import { useSyncExternalStore } from 'react'
+import { createStore, useStore } from './store'
 
 export interface Toast {
   id: number
   text: string
+  isFailure: boolean
+  action?: { label: string; run: () => void }
 }
 
 const MOST_SHOWN = 3
-let toasts: readonly Toast[] = []
+const toasts = createStore<readonly Toast[]>([])
 let nextId = 0
-const listeners = new Set<() => void>()
 
-function change(next: readonly Toast[]) {
-  toasts = next
-  for (const listener of listeners) listener()
+/** The same text is never shown twice at once, and only the last note is. */
+function show(toast: Omit<Toast, 'id'>) {
+  const others = toasts.get().filter(({ text, isFailure }) => text !== toast.text && (isFailure || toast.isFailure))
+  toasts.set([...others, { ...toast, id: nextId++ }].slice(-MOST_SHOWN))
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => void listeners.delete(listener)
-}
+/** Says that something did not work, wherever on the page someone is by then. */
+export const showFailure = (text: string, action?: Toast['action']) => show({ text, action, isFailure: true })
 
-/** Says that something did not work, wherever on the page someone is by then. The same text is never shown twice at once. */
-export function showFailure(text: string) {
-  change([...toasts.filter((toast) => toast.text !== text), { id: nextId++, text }].slice(-MOST_SHOWN))
-}
+/** Says that something was done which cannot be seen on the page. What can be seen needs no message. */
+export const showNote = (text: string, action?: Toast['action']) => show({ text, action, isFailure: false })
 
-export const dismissToast = (id: number) => change(toasts.filter((toast) => toast.id !== id))
+export const dismissToast = (id: number) => toasts.set(toasts.get().filter((toast) => toast.id !== id))
 
-export const useToasts = () => useSyncExternalStore(subscribe, () => toasts)
+export const useToasts = () => useStore(toasts, (all) => all)

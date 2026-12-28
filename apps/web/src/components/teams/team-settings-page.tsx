@@ -21,9 +21,7 @@ export function TeamSettingsPage({ team }: { team: Team }) {
   usePageTitle(`Settings · ${team.name}`)
   return (
     <div className="settings" data-wide="">
-      <header className="min-h-14">
-        <h1 className="font-medium">Settings</h1>
-      </header>
+      <h1 className="sr-only">Settings</h1>
       <div className="flex-1 overflow-y-auto">
         <div className="settings-body">
           <TeamDetails team={team} />

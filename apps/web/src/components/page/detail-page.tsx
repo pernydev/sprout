@@ -113,7 +113,7 @@ export function DetailLayout({
   children: ReactNode
 }) {
   return (
-    <div className={styles.scroll}>
+    <div className={styles.scroll} data-scroll="detail">
       <div className={styles.layout}>
         <section className={styles.head} aria-label={label}>
           {head}

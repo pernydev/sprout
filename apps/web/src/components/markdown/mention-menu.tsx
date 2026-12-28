@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import menuStyles from '@/components/ui/dropdown-menu/dropdown-menu.module.css'
+import listStyles from '@/components/ui/option-list.module.css'
 import optionStyles from '@/components/ui/option-menu.module.css'
 import type { Member } from '@/lib/api/client'
 import styles from './mention-menu.module.css'
@@ -161,8 +162,8 @@ export function MentionMenu({ field, members }: { field: RefObject<HTMLTextAreaE
           onClick={() => choose(member)}
         >
           <Avatar name={member.name} size="sm" className={optionStyles.avatar} aria-hidden="true" />
-          <span className={optionStyles.label}>{member.name}</span>
-          <span className={optionStyles.count}>{member.username ? `@${member.username}` : 'No username'}</span>
+          <span className={listStyles.label}>{member.name}</span>
+          <span className={listStyles.note}>{member.username ? `@${member.username}` : 'No username'}</span>
         </li>
       ))}
     </ul>

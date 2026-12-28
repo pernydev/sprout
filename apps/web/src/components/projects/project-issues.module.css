@@ -1,5 +1,4 @@
 /* A container of its own, so that the rows' phone layout follows the width of this column and not of the page. */
 .issues { container-type: inline-size; }
-/* The Issues toolbar without its page gutters (this column has its own). */
-.toolbar.toolbar { padding: 0 0 16px; overflow: visible; }
+.toolbar { margin-bottom: 12px; }
 .sectionState { padding-block: 40px; border: 1px dashed var(--border); border-radius: var(--radius-panel); }

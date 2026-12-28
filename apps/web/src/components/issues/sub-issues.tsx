@@ -7,6 +7,7 @@ import { Icon } from '@/components/ui/lib/icons'
 import { Progress } from '@/components/ui/progress/progress'
 import { useIssues, useUpdateListedIssue } from '@/lib/sync'
 import type { Issue, SubIssue } from '@/lib/types'
+import { useChangeIssues } from './change-issues'
 import { CreateIssueDialog } from './create-issue-dialog'
 import { StatusGlyph } from './issue-meta'
 import { UnassignedMark } from './issue-pickers'
@@ -21,6 +22,7 @@ function AttachDialog({ parent, onClose }: { parent: Issue; onClose: () => void 
   const issues = useIssues() ?? []
   const [candidates] = useState(() => issues.filter((issue) => !issue.parent && issue.subIssueCount === 0 && issue.id !== parent.id))
   const attach = useUpdateListedIssue({ isSilent: true })
+  const { remember } = useChangeIssues()
 
   return (
     <PickDialog
@@ -33,8 +35,18 @@ function AttachDialog({ parent, onClose }: { parent: Issue; onClose: () => void 
       error={attach.isError ? 'It could not be attached. One of the two may have changed in the meantime.' : null}
       onPick={(id) => {
         if (attach.isPending) return
+        const issue = candidates.find((candidate) => candidate.id === id)!
         const { key, title, status } = parent
-        attach.mutate({ id, patch: { parent: { id: parent.id, key, title, status } } }, { onSuccess: onClose })
+        const patch = { parent: { id: parent.id, key, title, status } }
+        attach.mutate(
+          { id, patch },
+          {
+            onSuccess: () => {
+              remember([{ issue, patch }], `parent of ${issue.key}`)
+              onClose()
+            },
+          },
+        )
       }}
     />
   )

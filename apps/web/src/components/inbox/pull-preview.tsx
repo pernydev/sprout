@@ -57,8 +57,8 @@ export function PullPreview({
         onBack={onBack}
         actions={
           <>
-            <BarButton label="Mark as unread" icon={Mail01Icon} onClick={onMarkUnread} />
-            <BarButton label="Delete notification" icon={Delete02Icon} onClick={onDelete} />
+            <BarButton label="Mark as unread" icon={Mail01Icon} shortcut="toggleRead" onClick={onMarkUnread} />
+            <BarButton label="Delete notification" icon={Delete02Icon} shortcut="remove" onClick={onDelete} />
             {!missing && openPull}
           </>
         }

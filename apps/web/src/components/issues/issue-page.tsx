@@ -1,9 +1,9 @@
-import { Delete02Icon, Search01Icon } from '@hugeicons/core-free-icons'
-import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowUp01Icon, Copy01Icon, Delete02Icon, Link01Icon, Search01Icon } from '@hugeicons/core-free-icons'
+import { useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { type ComponentProps, type MouseEvent, useEffect, useState } from 'react'
 import { EditableMarkdown } from '@/components/markdown/editable-markdown'
 import {
-  BackLink,
   CrumbSeparator,
   CurrentCrumb,
   DetailHeader,
@@ -24,23 +24,39 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EditableText } from '@/components/ui/editable-text'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
+import { KeyHint } from '@/components/ui/keys'
 import { Icon } from '@/components/ui/lib/icons'
-import { ApiError, type IssuePatch } from '@/lib/api/client'
-import { useAddComment, useDeleteIssue, useIssueDetail, useMembers, useProjects, useStatuses, useTeams, useUpdateIssue } from '@/lib/sync'
-import type { Named } from '@/lib/types'
+import { Tooltip } from '@/components/ui/tooltip/tooltip'
+import { useIsPublic } from '@/hooks/use-is-public'
+import type { IssuePatch } from '@/lib/api/client'
+import { issueQuery } from '@/lib/api/queries'
+import { SHORTCUTS, type ShortcutId, useShortcut } from '@/lib/shortcuts'
+import { useAddComment, useDeleteIssue, useIssue, useIssueDetail, useMembers, useStatuses, useTeams } from '@/lib/sync'
+import { showNote } from '@/lib/toasts'
+import type { Issue } from '@/lib/types'
+import { useChangeIssues } from './change-issues'
 import { CommentComposer } from './comment-composer'
 import { IssueActivity } from './issue-activity'
 import styles from './issue-page.module.css'
 import { IssueProperties } from './issue-properties'
-import { MoveToPublicDialog } from './move-to-public-dialog'
+import { followTrail, stepWith } from './issue-trail'
 import { newIssues, useIsBeingCreated } from './new-issues'
 import { type Opened, type ShownIssue, isIssueId, showIssue } from './opened-issue'
 import { SubIssues } from './sub-issues'
+import { copyIssueKeys, copyIssueLinks, useIssueShortcuts } from './use-issue-shortcuts'
 
-/** Tells of a project whether anyone on the internet can read it. */
-function useIsPublic() {
-  const projects = useProjects() ?? []
-  return (project: Named | null | undefined) => projects.some(({ id, publicSince }) => id === project?.id && publicSince !== null)
+/** Whether a comment, a reply or the description has something in it that was not sent, which leaving would lose. */
+const hasDraft = () =>
+  document.querySelector('main form :is(textarea:not(:placeholder-shown), [type="submit"]:enabled)') !== null
+
+function HeaderButton({ id, label = SHORTCUTS[id].label, icon, ...props }: { id: ShortcutId; label?: string; icon: typeof Copy01Icon } & ComponentProps<typeof Button>) {
+  return (
+    <Tooltip content={<KeyHint id={id}>{label}</KeyHint>}>
+      <Button {...props} variant="ghost" size="sm" iconOnly aria-label={label}>
+        <Icon icon={icon} size={16} />
+      </Button>
+    </Tooltip>
+  )
 }
 
 /** Stands in for the text of an issue whose properties are there already. */
@@ -64,26 +80,25 @@ function LoadedIssue({
   error: Error | null
   onRetry: () => void
 }) {
-  const updateIssue = useUpdateIssue(issue.id)
+  const { change: changeIssues, save } = useChangeIssues()
   const addComment = useAddComment(issue.id)
   const members = useMembers()
   const statuses = useStatuses()
-  const isPublicProject = useIsPublic()
-  const isPublic = isPublicProject(issue.project)
-  const [movingTo, setMovingTo] = useState<Named | null>(null)
-
-  function save(patch: IssuePatch) {
-    newIssues.amend(issue.id, patch)
-    return updateIssue.mutateAsync(patch)
-  }
+  const isPublic = useIsPublic()(issue.project)
 
   function change(patch: IssuePatch) {
-    if (isPublicProject(patch.project) && !patch.confirmPublic) return setMovingTo(patch.project ?? null)
-    save(patch).catch((refusal) => {
-      // The project has only just become public.
-      if (patch.project && refusal instanceof ApiError && refusal.code === 'confirm_public') setMovingTo(patch.project)
-    })
+    const [field] = Object.keys(patch)
+    changeIssues([{ issue, patch }], `${field === 'statusId' ? 'status' : field} of ${issue.key}`)
   }
+
+  useIssueShortcuts(
+    () => [issue],
+    (field) => {
+      const button = document.querySelector(`[data-field="${field}"] button`)
+      button?.scrollIntoView({ block: 'nearest' })
+      return button
+    },
+  )
   const comments = issue.activity.filter((event) => event.body).length
 
   return (
@@ -91,9 +106,14 @@ function LoadedIssue({
       label="Issue"
       head={
         <>
-          <EditableText value={issue.title} onCommit={(title) => save({ title })} label="Title" required className={detailTitle} />
+          <EditableText value={issue.title} onCommit={(title) => save({ issue, patch: { title } }, `title of ${issue.key}`)} label="Title" required className={detailTitle} />
           {isRead ? (
-            <EditableMarkdown value={issue.description} onSave={(description) => save({ description })} maxLength={20_000} members={members} />
+            <EditableMarkdown
+              value={issue.description}
+              onSave={(description) => save({ issue, patch: { description } }, `description of ${issue.key}`)}
+              maxLength={20_000}
+              members={members}
+            />
           ) : (
             !error && <LoadingText label="Loading description" widths={['92%', '78%']} />
           )}
@@ -121,22 +141,15 @@ function LoadedIssue({
           <CommentComposer about={issue.id} isPublic={isPublic} members={members} onSubmit={(body, files) => addComment.mutateAsync({ body, files })} />
         </div>
       </DetailSection>
-      <MoveToPublicDialog
-        issueKey={issue.key}
-        project={movingTo}
-        onCancel={() => setMovingTo(null)}
-        onConfirm={(project) => {
-          setMovingTo(null)
-          change({ project, confirmPublic: true })
-        }}
-      />
     </DetailLayout>
   )
 }
 
 /** An issue's page: title, description and activity beside its properties. Draw another one for each issue. */
 export function IssuePage({ address, id = address }: Pick<Opened, 'address' | 'id'>) {
+  const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const router = useRouter()
   const deleteIssue = useDeleteIssue(id)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   // While this is under way the issue is already gone from the copy.
@@ -150,7 +163,50 @@ export function IssuePage({ address, id = address }: Pick<Opened, 'address' | 'i
   const missing = !shown && detail.issue === null
   const name = current?.key ?? (isIssueId(address) ? '' : address)
   const team = useTeams()?.find((candidate) => candidate.id === current?.teamId)
-  const isPublicProject = useIsPublic()
+  const isPublic = useIsPublic()
+  const opened = deleting ? undefined : current
+
+  const trail = followTrail(id)
+  const previous = useIssue(trail?.previous ?? '')
+  const next = useIssue(trail?.next ?? '')
+
+  const { isRead } = detail
+  useEffect(() => {
+    if (!isRead) return
+    for (const one of [next, previous]) if (one && !newIssues.isBeingCreated(one.id)) void queryClient.prefetchQuery(issueQuery(one.key))
+  }, [isRead, next, previous, queryClient])
+
+  /** Says why the page stays, where leaving it would lose what was written. */
+  function isHeld() {
+    if (!hasDraft()) return false
+    showNote('You have not sent what you wrote. Send or clear it first.')
+    return true
+  }
+
+  function step(to: Issue | null | undefined, button?: 'previous' | 'next') {
+    if (!to) return false
+    if (isHeld()) return
+    stepWith(button)
+    const issueKey = newIssues.isBeingCreated(to.id) ? to.id : to.key
+    // A reset would scroll it as far down as this one is.
+    void navigate({ to: '/issues/$issueKey', params: { issueKey }, replace: true, resetScroll: false })
+  }
+
+  /** A click that a key makes counts no presses. */
+  const byKey = (event: MouseEvent) => event.detail === 0
+
+  /** To wherever it was opened from, such as the inbox, which is then as it was left. */
+  function leave() {
+    if (isHeld()) return
+    if (router.history.location.state.__TSR_index > 0) router.history.back()
+    else void navigate({ to: '/issues' })
+  }
+
+  // Arrow keys are for reading on here.
+  const isArrow = (event?: KeyboardEvent) => event?.key.startsWith('Arrow')
+  useShortcut('previous', (event) => !isArrow(event) && step(previous))
+  useShortcut('next', (event) => !isArrow(event) && step(next))
+  useShortcut('back', leave)
 
   function confirmDelete() {
     setDeleting(true)
@@ -191,28 +247,48 @@ export function IssuePage({ address, id = address }: Pick<Opened, 'address' | 'i
       <DetailHeader
         crumbs={
           <>
-            <BackLink to="/issues">Issues</BackLink>
-            <CrumbSeparator />
+            <HeaderButton id="back" label="Back" icon={ArrowLeft01Icon} onClick={leave} />
             {team && (
               <>
-                <span className={styles.crumbTeam}>
+                <Link to="/teams/$teamKey/issues" params={{ teamKey: team.key }} className={styles.crumbTeam}>
                   <TeamIcon team={team} />
                   <span className={styles.crumbTeamName}>{team.name}</span>
-                </span>
+                </Link>
                 <CrumbSeparator className={styles.crumbTeamSeparator} />
               </>
             )}
             <CurrentCrumb>{name}</CurrentCrumb>
+            {opened && !isNew && (
+              <span className={styles.copy}>
+                <HeaderButton id="copyKey" icon={Copy01Icon} onClick={() => void copyIssueKeys([opened])} />
+              </span>
+            )}
           </>
         }
       >
-        {isPublicProject(current?.project) && <PublicBadge />}
-        {current && !deleting && (
-          <ActionMenu label="Issue actions" trigger={<HeaderMenuButton label="Issue actions" />}>
-            <ActionItem icon={<Icon icon={Delete02Icon} size={16} />} onSelect={() => setConfirmingDelete(true)} danger>
-              Delete issue
-            </ActionItem>
-          </ActionMenu>
+        {isPublic(current?.project) && <PublicBadge />}
+        {trail && (
+          <div className={styles.steps}>
+            <span className={styles.position}>
+              {trail.position} / {trail.total}
+            </span>
+            <HeaderButton id="previous" label="Previous issue" icon={ArrowUp01Icon} autoFocus={trail.button === 'previous'} aria-disabled={!previous} onClick={(event) => step(previous, byKey(event) ? 'previous' : undefined)} />
+            <HeaderButton id="next" label="Next issue" icon={ArrowDown01Icon} autoFocus={trail.button === 'next'} aria-disabled={!next} onClick={(event) => step(next, byKey(event) ? 'next' : undefined)} />
+          </div>
+        )}
+        {opened && (
+          <>
+            {!isNew && (
+              <span className={styles.copy}>
+                <HeaderButton id="copyLink" icon={Link01Icon} onClick={() => void copyIssueLinks([opened])} />
+              </span>
+            )}
+            <ActionMenu label="Issue actions" trigger={<HeaderMenuButton label="Issue actions" />}>
+              <ActionItem icon={<Icon icon={Delete02Icon} size={16} />} onSelect={() => setConfirmingDelete(true)} danger>
+                Delete issue
+              </ActionItem>
+            </ActionMenu>
+          </>
         )}
       </DetailHeader>
 

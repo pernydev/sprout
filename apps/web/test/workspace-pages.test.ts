@@ -118,7 +118,7 @@ test('the inbox and the lists of pull requests are drawn from the copy alone', a
   await settle()
   asked.splice(0)
   const inbox = await show(InboxPage)
-  assert.match(inbox, /2 unread/)
+  assert.match(inbox, /Unread 2/)
   assert.match(inbox, /Ben commented .* ENG-1 Issue 1 Look at this/)
   assert.match(inbox, /#3 Old/)
   const titles = async (view: string) => (await list(view)).match(/Mine|Theirs|Old/g)

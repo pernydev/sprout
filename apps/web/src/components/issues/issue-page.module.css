@@ -1,8 +1,27 @@
-.crumbTeam { display: inline-flex; min-width: 0; align-items: center; gap: 8px; color: var(--text-secondary); }
+.crumbTeam {
+  display: inline-flex;
+  min-width: 0;
+  min-height: var(--hit);
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+  font-weight: 500;
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+/* As far from the team's name as from the key. */
+.crumbTeamSeparator { margin: 0 4px 0 -4px; }
+@media (hover: hover) and (pointer: fine) { .crumbTeam:hover { background: var(--surface-muted); color: var(--foreground); } }
 .crumbTeamName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Only if it takes a moment, so that nothing flashes. */
 .loadingText { display: grid; gap: 8px; animation: loading-text-appear 1ms 250ms both; }
 @keyframes loading-text-appear { from { visibility: hidden; } }
+.steps,
+.copy { display: inline-flex; flex: none; align-items: center; gap: 2px; }
+/* Still there at the ends of the list, so that the focus is not lost. */
+.steps button[aria-disabled="true"] { background: transparent; color: var(--text-muted); cursor: default; opacity: .5; }
+.position { margin-right: 4px; color: var(--text-muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .newComment { margin-top: 4px; padding-left: 40px; }
 
 @container (max-width: 820px) {
@@ -10,7 +29,11 @@
 }
 @container (max-width: 560px) {
   .crumbTeam,
-  .crumbTeamSeparator { display: none; }
+  .crumbTeamSeparator,
+  .copy,
+  .position { display: none; }
   dl.properties { grid-template-columns: minmax(0, 1fr); }
   .newComment { padding-left: 0; }
 }
+/* With the public badge in front of them there is no room. */
+@container (max-width: 420px) { :not(nav) + .steps { display: none; } }

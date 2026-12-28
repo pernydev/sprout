@@ -1,11 +1,10 @@
-import { UserIcon } from '@hugeicons/core-free-icons'
-import type { ComponentProps, ReactNode } from 'react'
+import { Folder01Icon, Globe02Icon, UserIcon } from '@hugeicons/core-free-icons'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import { Icon } from '@/components/ui/lib/icons'
-import { NONE, PickMenu, type MenuOption } from '@/components/ui/option-menu'
+import { NONE, type MenuOption } from '@/components/ui/option-menu'
 import menuStyles from '@/components/ui/option-menu.module.css'
-import { useMembers, useStatuses } from '@/lib/sync'
-import type { IssuePriority, ListedIssue, Named, Person, WorkspaceStatus } from '@/lib/types'
+import type { Project } from '@/lib/api/client'
+import type { Named, WorkspaceStatus } from '@/lib/types'
 import {
   PRIORITY_LABEL,
   PRIORITY_ORDER,
@@ -29,6 +28,27 @@ export const priorityOptions = (): MenuOption[] =>
     icon: <PriorityGlyph priority={priority} />,
   }))
 
+/** Given a team, its projects go before the others, and the chosen one before them all. */
+export function projectOptions(projects: Project[], team?: Named, chosenId?: string): MenuOption[] {
+  const isOwn = (project: Project) => project.teams.some(({ id }) => id === team?.id)
+  const chosen = team && projects.find(({ id }) => id === chosenId)
+  const rest = projects.filter((project) => project !== chosen)
+  const own = rest.filter(isOwn)
+  const option = (group?: string) => ({ id, name, publicSince }: Project) => ({
+    value: id,
+    label: name,
+    icon: <Icon icon={publicSince ? Globe02Icon : Folder01Icon} />,
+    note: publicSince ? 'Public' : undefined,
+    group,
+  })
+  return [
+    { value: NONE, label: 'No project', icon: <Icon icon={Folder01Icon} /> },
+    ...(chosen ? [chosen] : []).map(option()),
+    ...own.map(option(`Projects of ${team?.name}`)),
+    ...rest.filter((project) => !isOwn(project)).map(option(team && 'Other projects')),
+  ]
+}
+
 /** Stands in for the avatar where nobody is chosen. */
 export function UnassignedMark({ className }: { className?: string }) {
   return (
@@ -48,96 +68,4 @@ export function peopleOptions(people: Named[], counts?: Record<string, number>):
       count: counts?.[person.id],
     })),
   ]
-}
-
-/** Picks one of the workspace's statuses for an issue. */
-export function StatusMenu({
-  issue,
-  onChange,
-  trigger,
-}: {
-  issue: Pick<ListedIssue, 'statusId'>
-  onChange: (patch: Pick<ListedIssue, 'statusId'>) => void
-  trigger: ReactNode
-}) {
-  return (
-    <PickMenu
-      label="Status"
-      options={statusOptions(useStatuses() ?? [])}
-      value={issue.statusId}
-      onChange={(statusId) => statusId !== issue.statusId && onChange({ statusId })}
-      trigger={trigger}
-    />
-  )
-}
-
-/* Row pickers: just the value's glyph in a square button. The name is read out and shown in a tooltip-like title. */
-
-export function StatusPicker({ issue, onChange }: Pick<ComponentProps<typeof StatusMenu>, 'onChange'> & { issue: ListedIssue }) {
-  return (
-    <StatusMenu
-      issue={issue}
-      onChange={onChange}
-      trigger={
-        <button
-          type="button"
-          className={styles.cellButton}
-          aria-label={`Status: ${issue.statusName}. Change status`}
-          title={issue.statusName}
-        >
-          <StatusGlyph status={issue.status} />
-        </button>
-      }
-    />
-  )
-}
-
-export function PriorityPicker({ value, onChange }: { value: IssuePriority; onChange: (value: IssuePriority) => void }) {
-  const label = PRIORITY_LABEL[value]
-  return (
-    <PickMenu
-      label="Priority"
-      options={priorityOptions()}
-      value={value}
-      onChange={(next) => next !== value && onChange(next as IssuePriority)}
-      trigger={
-        <button
-          type="button"
-          className={styles.cellButton}
-          aria-label={`Priority: ${label}. Change priority`}
-          title={label}
-        >
-          <PriorityGlyph priority={value} />
-        </button>
-      }
-    />
-  )
-}
-
-export function AssigneePicker({ value, onChange }: { value: Person | null; onChange: (value: Named | null) => void }) {
-  const members = useMembers() ?? []
-  const name = value?.name ?? 'Unassigned'
-  return (
-    <PickMenu
-      label="Assignee"
-      align="end"
-      options={peopleOptions(members)}
-      value={value?.id ?? NONE}
-      onChange={(id) => {
-        if (id === (value?.id ?? NONE)) return
-        const person = members.find((member) => member.id === id)
-        onChange(person ? { id: person.id, name: person.name } : null)
-      }}
-      trigger={
-        <button
-          type="button"
-          className={`${styles.cellButton} ${styles.assigneeButton}`}
-          aria-label={`Assignee: ${name}. Change assignee`}
-          title={name}
-        >
-          {value ? <Avatar name={value.name} size="sm" className={styles.avatar} /> : <UnassignedMark />}
-        </button>
-      }
-    />
-  )
 }

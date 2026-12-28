@@ -16,6 +16,8 @@ const router = createRouter({
   // Loaders only prime the query cache, so let TanStack Query decide what is stale.
   defaultPreloadStaleTime: 0,
   scrollRestoration: true,
+  // One issue's page is replaced by the next, which should not start where that was scrolled to.
+  scrollToTopSelectors: ['[data-scroll="detail"]'],
 })
 
 declare module '@tanstack/react-router' {

@@ -1,3 +1,4 @@
+import { AppCommands } from '@/components/commands/app-commands'
 import { issueAddressIn } from '@/components/issues/opened-issue'
 import { RefusedIssueDialog } from '@/components/issues/refused-issue'
 import { useKeyAsAddress, useOpenedIssue } from '@/components/issues/use-opened-issue'
@@ -7,6 +8,7 @@ import { useLocation, useMatches } from '@tanstack/react-router'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Drawer, DrawerContent } from '@/components/ui/drawer/drawer'
 import { Toasts } from '@/components/ui/toasts'
+import { useShortcut } from '@/lib/shortcuts'
 import { NavigationProvider } from './navigation'
 import { Sidebar, type NavKey } from './sidebar'
 import styles from './app-shell.module.css'
@@ -41,17 +43,14 @@ export function AppShell({
   const issue = useOpenedIssue(issueAddressIn(shownPath))
   useKeyAsAddress(issue, path)
   useEffect(() => setNavOpen(false), [path])
-  useEffect(() => {
-    function toggle(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key === 'b') {
-        event.preventDefault()
-        if (matchMedia('(max-width: 767px)').matches) setNavOpen(value => !value)
-        else setCollapsed(value => !value)
-      }
-    }
-    window.addEventListener('keydown', toggle)
-    return () => window.removeEventListener('keydown', toggle)
-  }, [])
+  useShortcut(
+    'sidebar',
+    () => {
+      if (matchMedia('(max-width: 767px)').matches) setNavOpen((value) => !value)
+      else setCollapsed((value) => !value)
+    },
+    { isGlobal: true },
+  )
 
   return (
     <div className={styles.shell} data-collapsed={collapsed || undefined}>
@@ -71,6 +70,7 @@ export function AppShell({
           <Sidebar onCreateTeam={createTeam} active={active} onNavigate={() => setNavOpen(false)} />
         </DrawerContent>
       </Drawer>
+      <AppCommands />
       <CreateTeamDialog open={creating} onOpenChange={setCreating} />
       <RefusedIssueDialog openedId={issue.id} />
       <MotionConfig reducedMotion="user">
