@@ -10,32 +10,25 @@ import { TeamMenu } from '@/components/teams/team-menu'
 import { ButtonLink } from '@/components/ui/button-link'
 import { SkeletonBlock } from '@/components/ui/skeleton-block'
 import { usePageTitle } from '@/hooks/use-page-title'
-import type { Team } from '@/lib/api/client'
-import { useSyncStatus, useTeams } from '@/lib/sync'
+import { useSyncStatus, useTeam } from '@/lib/sync'
 
 /** Wraps every page under `/teams/$teamKey`, so each can assume the team exists. */
 export const Route = createFileRoute('/_app/teams/$teamKey')({
   component: TeamLayout,
 })
 
-/** Finds a team by the ID in its URL. IDs are upper-case, but a hand-typed lower-case URL still works. */
-export function findTeam(teams: Team[] | undefined, teamKey: string) {
-  return teams?.find((team) => team.key === teamKey.toUpperCase())
-}
-
 function TeamLayout() {
   const { teamKey } = Route.useParams()
   const path = useLocation({ select: location => location.pathname })
-  const teams = useTeams()
-  const { state, retry } = useSyncStatus()
-  const team = findTeam(teams, teamKey)
-  usePageTitle(teams && !team ? 'Team not found' : undefined)
+  const team = useTeam(teamKey)
+  const { error, retry } = useSyncStatus()
+  usePageTitle(team === null ? 'Team not found' : undefined)
 
-  if (!teams) {
+  if (team === undefined) {
     return (
       <>
         <div className="pl-4 md:hidden"><NavigationButton /></div>
-        {state === 'failed' ? (
+        {error ? (
           <div className="m-auto w-full"><ErrorState title="This team could not be loaded" onRetry={retry} /></div>
         ) : (
           <div className={styles.loading}>
@@ -45,7 +38,7 @@ function TeamLayout() {
       </>
     )
   }
-  if (!team) {
+  if (team === null) {
     return (
       <>
         <div className="pl-4 md:hidden"><NavigationButton /></div>

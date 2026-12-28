@@ -92,6 +92,8 @@ export function useIssueDetail(keyOrId: string): IssueDetail {
 
 /** Every team, oldest first. */
 export const useTeams = () => useCopy(({ views }) => views.teams())
+/** One team, by the key in its address, in capitals or not. Null if there is none, and undefined until that is certain. */
+export const useTeam = (key: string) => useOne(({ views }) => views.teams().find((team) => team.key === key.toUpperCase()) ?? null)
 /** Everyone in the workspace, by name. */
 export const useMembers = () => useCopy(({ views }) => views.members())
 /** Everyone in a team, by name. */

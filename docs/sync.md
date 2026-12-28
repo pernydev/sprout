@@ -13,7 +13,7 @@ An open tab can be read without a connection. Changing something needs one: with
 | `notification` | Only the person it is for | The latest 1000 |
 | `run` | Everyone in the workspace | Only that it changed. Pages about agents read it again from its own endpoint |
 
-An issue's description and timeline, and the top of a pull request's page, are read when someone opens them, and again when their row changes. The rest of that page, such as the conversation, the changes and the checks, and agents' logs are never synced: whether someone may read those is asked at the code host each time. Settings and [public pages](api.md) do not use any of this.
+An issue's description and timeline, and the top of a pull request's page, are read when someone opens them, and again when their row changes. The rest of that page, such as the conversation, the changes and the checks, and agents' logs are never synced: whether someone may read those is asked at the code host each time. Settings, apart from the list of members, and [public pages](api.md) do not use any of this.
 
 **A row holds its own data and the ids of others, never their names.** Issues name their assignee by id, and notifications their issue. So a change to one item is one row, and the triggers of its own table are enough to notice it. The few exceptions, such as the name of a project's lead, have a trigger of their own.
 
@@ -125,7 +125,7 @@ When a `repository` is deleted, so are its pull requests, which are not mentione
 
 ## In the web app
 
-`apps/web/src/lib/sync/` keeps the copy. Pages only use what its `index.ts` exports: hooks that read, and hooks that change something.
+`apps/web/src/lib/sync/` keeps the copy. Pages only use what its `index.ts` exports: hooks that read, and hooks that change something. Signing in and out, and starting the app, go through `browser.ts`.
 
 A change made here is laid on top of the copy, and stays there until the copy has it. So the rows are always exactly what the API sent, and a change that is refused only has to be lifted off again. Changes to the same item are sent one after the other. A new issue has its id from the start, and shows the key it will most likely get. Everything addresses it by its id.
 

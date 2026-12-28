@@ -1,7 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useViewer } from '@/lib/session'
-import { useCreateIssue, useIssue } from '@/lib/sync'
+import { useIssue } from '@/lib/sync'
 import { CreateIssueDialog } from './create-issue-dialog'
 import { type RefusedIssue, newIssues, useRefusedIssue } from './new-issues'
 
@@ -14,7 +14,6 @@ export function RefusedIssueDialog({ openedId }: { openedId: string | undefined 
   const isSaved = Boolean(useIssue(refused?.draft.id ?? ''))
   // It can have been refused as well.
   const parent = useIssue(refused?.draft.parent?.id ?? '')
-  const { mutate: createAgain } = useCreateIssue()
   const { history } = useRouter()
 
   // If it turns out to be saved only after the dialog has opened, someone may be typing there.
@@ -22,20 +21,16 @@ export function RefusedIssueDialog({ openedId }: { openedId: string | undefined 
   if (refused && !isSaved && asked !== refused) setAsked(refused)
   const isOpen = refused !== null && asked === refused
 
+  // If it is saved already, only the answer got lost.
   useEffect(() => {
-    if (!refused || isOpen) return
-    // Only the answer got lost. As long as there is none, no change to the issue would be sent.
-    newIssues.discard(refused.draft.id)
-    createAgain(refused.draft)
-  }, [refused, isOpen, createAgain])
+    if (refused && !isOpen) newIssues.discard(refused.draft.id)
+  }, [refused, isOpen])
 
   function close() {
     if (!refused) return
     const { draft } = refused
     newIssues.discard(draft.id)
-    if (newIssues.isBeingCreated(draft.id)) return
-    if (isSaved) createAgain(draft)
-    else if (openedId === draft.id) history.back()
+    if (!isSaved && !newIssues.isBeingCreated(draft.id) && openedId === draft.id) history.back()
   }
 
   return (

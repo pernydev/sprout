@@ -40,6 +40,7 @@ export {
   useSetTeamMember,
   useStatuses,
   useSyncStatus,
+  useTeam,
   useTeamMembers,
   useTeams,
   useUpdateIssue,

@@ -1,4 +1,5 @@
 /** Where the engine meets the browser and the API: the one of this page, for whoever is signed in. */
+import { onlineManager } from '@tanstack/react-query'
 import { ApiError, ConnectionError, request } from '@/lib/api/client'
 import { issueQuery, sessionQuery } from '@/lib/api/queries'
 import { queryClient } from '@/lib/query-client'
@@ -30,7 +31,8 @@ function findStorage() {
 
 /** Without any network, a computer still reaches what runs on it. */
 const isLocal = /^(localhost|127\..+|\[::1\])$/.test(window.location.hostname)
-const isOnline = () => navigator.onLine || isLocal
+/** Not `navigator.onLine`, which some browsers have wrong from the start. */
+const isOnline = () => onlineManager.isOnline() || isLocal
 const after: Outside['after'] = (ms, run) => {
   const timer = window.setTimeout(run, ms)
   return () => window.clearTimeout(timer)
@@ -134,7 +136,7 @@ export const sync = followSession({
   deleteSaved: (isMeant) => deleteSaved(findStorage(), isMeant),
 })
 
-for (const name of ['online', 'offline']) window.addEventListener(name, sync.look)
+onlineManager.subscribe(sync.look)
 document.addEventListener('visibilitychange', sync.look)
 // It shows as if it were saved. The browser asks whether to leave all the same.
 window.addEventListener('beforeunload', (event) => sync.running()?.copy.isSaving() && event.preventDefault())
