@@ -16,6 +16,7 @@ import {
   detailState,
   detailTitle,
 } from '@/components/page/detail-page'
+import { PublicBadge } from '@/components/projects/public-badge'
 import { TeamMark } from '@/components/teams/team-mark'
 import { ActionItem, ActionMenu } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button/button'
@@ -24,18 +25,30 @@ import { EditableText } from '@/components/ui/editable-text'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
-import { NotFoundError, type IssuePatch } from '@/lib/api/client'
-import { issueQuery, teamsQuery, useAddComment, useDeleteIssue, useUpdateIssue } from '@/lib/api/queries'
-import type { Issue } from '@/lib/types'
+import { ApiError, NotFoundError, type IssuePatch } from '@/lib/api/client'
+import { issueQuery, teamsQuery, useAddComment, useDeleteIssue, usePublicProjectIds, useUpdateIssue } from '@/lib/api/queries'
+import type { Issue, Named } from '@/lib/types'
 import { CommentComposer } from './comment-composer'
 import { IssueActivity } from './issue-activity'
 import styles from './issue-page.module.css'
 import { IssueProperties } from './issue-properties'
+import { MoveToPublicDialog } from './move-to-public-dialog'
+import { SubIssues } from './sub-issues'
 
 function LoadedIssue({ issue }: { issue: Issue }) {
   const updateIssue = useUpdateIssue(issue.key)
   const addComment = useAddComment(issue.key)
-  const change = (patch: IssuePatch) => updateIssue.mutate(patch)
+  const publicProjects = usePublicProjectIds()
+  const isPublic = issue.project !== null && publicProjects.has(issue.project.id)
+  const [movingTo, setMovingTo] = useState<Named | null>(null)
+  // The project may have become public after this page loaded, in which case the server asks.
+  const isUnconfirmed = updateIssue.error instanceof ApiError && updateIssue.error.code === 'confirm_public'
+  const publicTarget = movingTo ?? (isUnconfirmed ? updateIssue.variables?.project : null) ?? null
+
+  function change(patch: IssuePatch) {
+    if (patch.project && publicProjects.has(patch.project.id)) setMovingTo(patch.project)
+    else updateIssue.mutate(patch)
+  }
   const comments = issue.activity.filter((event) => event.body).length
 
   return (
@@ -45,16 +58,34 @@ function LoadedIssue({ issue }: { issue: Issue }) {
         <>
           <EditableText value={issue.title} onCommit={(title) => change({ title })} label="Title" required className={detailTitle} />
           <EditableMarkdown value={issue.description} onSave={(description) => updateIssue.mutateAsync({ description })} maxLength={20_000} />
+          {/* There is only one level. */}
+          {!issue.parent && <SubIssues issue={issue} />}
         </>
       }
       side={<IssueProperties issue={issue} listClassName={styles.properties} onChange={change} />}
     >
       <DetailSection id="issue-activity" title="Activity" note={comments > 0 && `${comments} ${comments === 1 ? 'comment' : 'comments'}`}>
-        <IssueActivity events={issue.activity} onReply={(parentId, body, attachments) => addComment.mutateAsync({ body, attachments, parentId })} />
+        <IssueActivity
+          events={issue.activity}
+          isPublic={isPublic}
+          onReply={(parentId, body, attachments) => addComment.mutateAsync({ body, attachments, parentId })}
+        />
         <div className={styles.newComment}>
-          <CommentComposer onSubmit={(body, attachments) => addComment.mutateAsync({ body, attachments })} />
+          <CommentComposer isPublic={isPublic} onSubmit={(body, attachments) => addComment.mutateAsync({ body, attachments })} />
         </div>
       </DetailSection>
+      <MoveToPublicDialog
+        issueKey={issue.key}
+        project={publicTarget}
+        onCancel={() => {
+          setMovingTo(null)
+          if (isUnconfirmed) updateIssue.reset()
+        }}
+        onConfirm={(project) => {
+          setMovingTo(null)
+          updateIssue.mutate({ project, confirmPublic: true })
+        }}
+      />
     </DetailLayout>
   )
 }
@@ -73,8 +104,10 @@ export function IssuePage({ issueKey }: { issueKey: string }) {
   // The page keeps showing the issue it had until it navigates away.
   const shown = useRef<Issue | undefined>(undefined)
   if (issue.data) shown.current = issue.data
-  const teamId = (issue.data ?? (deleting ? shown.current : undefined))?.teamId
+  const current = issue.data ?? (deleting ? shown.current : undefined)
+  const teamId = current?.teamId
   const team = useQuery(teamsQuery).data?.find((candidate) => candidate.id === teamId)
+  const publicProjects = usePublicProjectIds()
 
   function confirmDelete() {
     setDeleting(true)
@@ -135,6 +168,7 @@ export function IssuePage({ issueKey }: { issueKey: string }) {
           </>
         }
       >
+        {!missing && current?.project && publicProjects.has(current.project.id) && <PublicBadge />}
         {issue.data && !missing && !deleting && (
           <ActionMenu label="Issue actions" trigger={<HeaderMenuButton label="Issue actions" />}>
             <ActionItem icon={<Icon icon={Delete02Icon} size={16} />} onSelect={() => setConfirmingDelete(true)} danger>
@@ -153,7 +187,9 @@ export function IssuePage({ issueKey }: { issueKey: string }) {
           deleteIssue.reset()
         }}
         title={`Delete ${issueKey}?`}
-        description="This permanently deletes the issue with its comments and activity. It cannot be undone."
+        description={`This permanently deletes the issue with its comments and activity. It cannot be undone.${
+          issue.data?.subIssueCount ? ' Its sub-issues are kept, without a parent.' : ''
+        }`}
         error={deleteIssue.isError && 'The issue could not be deleted. Try again.'}
         confirmLabel="Delete issue"
         isPending={deleteIssue.isPending}

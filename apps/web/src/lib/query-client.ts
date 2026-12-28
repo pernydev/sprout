@@ -1,5 +1,5 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
-import { UnauthorizedError, messageOf } from '@/lib/api/client'
+import { ApiError, UnauthorizedError, messageOf } from '@/lib/api/client'
 import { showFailure } from '@/lib/toasts'
 
 declare module '@tanstack/react-query' {
@@ -19,7 +19,7 @@ function handleSessionLost(error: unknown) {
 
 export function goToSignIn() {
   const { pathname, search } = window.location
-  if (pathname === '/sign-in' || pathname === '/sign-up') return
+  if (pathname === '/sign-in' || pathname === '/sign-up' || pathname.startsWith('/public/')) return
   window.location.assign(`/sign-in?redirect=${encodeURIComponent(pathname + search)}`)
 }
 
@@ -28,6 +28,8 @@ export const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     onError: (error, _variables, _onMutateResult, mutation) => {
       if (error instanceof UnauthorizedError) return goToSignIn()
+      // The issue page asks about this one itself.
+      if (error instanceof ApiError && error.code === 'confirm_public') return
       if (mutation.meta?.failure) showFailure(messageOf(error, mutation.meta.failure))
     },
   }),

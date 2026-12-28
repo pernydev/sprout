@@ -48,6 +48,9 @@ interface IssueSummary {
   assignee: Named | null
   project: Named | null
   labels: Named[]
+  parent: { key: string; title: string } | null
+  subIssueCount: number
+  subIssueDoneCount: number
 }
 
 interface PullFiles {
@@ -74,6 +77,9 @@ function summarise(issue: IssueSummary) {
     labels: issue.labels.map((label) => label.name),
     project: issue.project?.name ?? null,
     deadline: issue.deadline,
+    parent: issue.parent?.key ?? null,
+    subIssues: issue.subIssueCount,
+    subIssuesDone: issue.subIssueDoneCount,
     updatedAt: issue.updatedAt,
   }
 }
@@ -132,7 +138,8 @@ function buildServer(auth: Auth, api: CallApi) {
       instructions:
         `Sprout is a project manager. You are acting as ${auth.user.name} in the "${auth.workspace.name}" workspace. ` +
         'Issues are identified by keys such as ENG-142, where the prefix is the team ID. ' +
-        'Teams are referred to by ID, people by name or email (or "me"), and labels and projects by name.',
+        'Teams are referred to by ID, people by name or email (or "me"), and labels and projects by name. ' +
+        'An issue can have sub-issues, one level deep: each is an ordinary issue that names its parent.',
     },
   )
 
@@ -177,10 +184,13 @@ function buildServer(auth: Auth, api: CallApi) {
     return project.id
   }
 
+  const normalKey = (key: string) => key.trim().toUpperCase()
   const issueKey = z.string().describe('Issue key, e.g. ENG-142')
-  const issuePath = (key: string) => `/issues/${encodeURIComponent(key.trim().toUpperCase())}`
+  const issuePath = (key: string) => `/issues/${encodeURIComponent(normalKey(key))}`
   const readOnly = { readOnlyHint: true, openWorldHint: false }
   const writes = { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+  /** For what can end up in a public project. */
+  const writesInPublic = { ...writes, openWorldHint: true }
 
   server.registerTool(
     'get_workspace',
@@ -188,7 +198,8 @@ function buildServer(auth: Auth, api: CallApi) {
       title: 'Get workspace',
       description:
         'The workspace you are connected to, who you are acting as, and its teams, members, labels and projects. ' +
-        'Call this first to learn the names that other tools accept.',
+        'Call this first to learn the names that other tools accept. ' +
+        'Anyone on the internet can read the projects in publicProjects, with their issues and the comments on those.',
       annotations: readOnly,
     },
     () =>
@@ -197,7 +208,7 @@ function buildServer(auth: Auth, api: CallApi) {
           teams(),
           api<Member[]>('GET', '/members'),
           api<Named[]>('GET', '/labels'),
-          api<Named[]>('GET', '/projects'),
+          api<(Named & { publicSince: string | null })[]>('GET', '/projects'),
         ])
         return {
           workspace: auth.workspace.name,
@@ -206,6 +217,7 @@ function buildServer(auth: Auth, api: CallApi) {
           members: members.map(({ name, email, role }) => ({ name, email, role })),
           labels: labels.map((label) => label.name),
           projects: projects.map((project) => project.name),
+          publicProjects: projects.filter((project) => project.publicSince).map((project) => project.name),
         }
       }),
   )
@@ -227,6 +239,7 @@ function buildServer(auth: Auth, api: CallApi) {
           .describe('Member name or email, "me", or "none" for unassigned issues'),
         label: z.string().optional().describe('Label name'),
         project: z.string().optional().describe('Project name'),
+        parent: z.string().optional().describe('Key of an issue, to list its sub-issues, or "none" for issues that are not sub-issues'),
         search: z.string().optional().describe('Text to look for in the key, title and description'),
       },
       annotations: readOnly,
@@ -243,11 +256,16 @@ function buildServer(auth: Auth, api: CallApi) {
         if (input.project) await projectId(input.project)
         const search = input.search?.trim().toLowerCase()
 
-        const all = await api<IssueSummary[]>('GET', team ? `/issues?teamId=${team}` : '/issues')
+        const query = new URLSearchParams()
+        if (team) query.set('teamId', team)
+        const topLevel = input.parent !== undefined && same(input.parent, 'none')
+        if (input.parent !== undefined && !topLevel) query.set('parentKey', normalKey(input.parent))
+        const all = await api<IssueSummary[]>('GET', `/issues?${query}`)
         const matching = all.filter(
           (issue) =>
             (!input.status || issue.status === input.status) &&
             (!input.priority || issue.priority === input.priority) &&
+            (!topLevel || issue.parent === null) &&
             (input.assignee === undefined ||
               (assignee ? issue.assignee?.id === assignee : issue.assignee === null)) &&
             (!input.label || issue.labels.some((label) => same(label.name, input.label!))) &&
@@ -267,7 +285,7 @@ function buildServer(auth: Auth, api: CallApi) {
     'get_issue',
     {
       title: 'Get issue',
-      description: 'One issue in full: its description, properties, and activity timeline with comments and replies. Those with an agentRunId were written by an agent, for the person they name.',
+      description: 'One issue in full: its description, properties, parent or sub-issues, and activity timeline with comments and replies. Those with an agentRunId were written by an agent, for the person they name.',
       inputSchema: { key: issueKey },
       annotations: readOnly,
     },
@@ -287,10 +305,14 @@ function buildServer(auth: Auth, api: CallApi) {
         priority: z.enum(PRIORITIES).optional().describe('Defaults to none'),
         assignee: z.string().optional().describe('Member name or email, or "me"'),
         labels: z.array(z.string()).optional().describe('Names of existing labels'),
-        project: z.string().optional().describe('Name of an existing project'),
+        project: z
+          .string()
+          .optional()
+          .describe('Name of an existing project. In a public one, anyone on the internet can read the issue'),
         deadline: z.iso.date().optional().describe('YYYY-MM-DD'),
+        parent: z.string().optional().describe('Key of an issue to make this a sub-issue of. It cannot be a sub-issue itself'),
       },
-      annotations: writes,
+      annotations: writesInPublic,
     },
     (input) =>
       run(async () => {
@@ -305,6 +327,7 @@ function buildServer(auth: Auth, api: CallApi) {
           labelIds: input.labels ? await labelIds(input.labels) : undefined,
           projectId: input.project ? await projectId(input.project) : undefined,
           deadline: input.deadline,
+          parentKey: input.parent === undefined ? undefined : normalKey(input.parent),
         })
         return summarise(created)
       }),
@@ -316,7 +339,7 @@ function buildServer(auth: Auth, api: CallApi) {
       title: 'Update issue',
       description:
         'Changes an issue. Only the fields you pass are changed. `labels` replaces the whole set of labels. ' +
-        'Pass null for assignee, project or deadline to clear it. Returns a short summary of the issue.',
+        'Pass null for assignee, project, deadline or parent to clear it. Returns a short summary of the issue.',
       inputSchema: {
         key: issueKey,
         title: z.string().min(1).max(300).optional(),
@@ -325,10 +348,19 @@ function buildServer(auth: Auth, api: CallApi) {
         priority: z.enum(PRIORITIES).optional(),
         assignee: z.string().nullable().optional().describe('Member name or email, "me", or null to unassign'),
         labels: z.array(z.string()).optional().describe('Names of existing labels; replaces the current set'),
-        project: z.string().nullable().optional().describe('Name of an existing project, or null'),
+        project: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('Name of an existing project, or null. Only a person in Sprout can move an issue into a public one'),
         deadline: z.iso.date().nullable().optional().describe('YYYY-MM-DD, or null'),
+        parent: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('Key of the issue to make this a sub-issue of, or null. Neither a sub-issue nor an issue with sub-issues of its own fits there'),
       },
-      annotations: { ...writes, idempotentHint: true },
+      annotations: { ...writesInPublic, idempotentHint: true },
     },
     ({ key, ...input }) =>
       run(async () => {
@@ -341,6 +373,7 @@ function buildServer(auth: Auth, api: CallApi) {
           labelIds: input.labels ? await labelIds(input.labels) : undefined,
           projectId: input.project ? await projectId(input.project) : input.project,
           deadline: input.deadline,
+          parentKey: input.parent == null ? input.parent : normalKey(input.parent),
         }
         if (Object.values(patch).every((value) => value === undefined)) {
           throw new ToolError('Nothing to change: pass at least one field besides the key.')
@@ -354,7 +387,8 @@ function buildServer(auth: Auth, api: CallApi) {
     {
       title: 'Add comment',
       description:
-        'Adds a comment to an issue, or a reply to an existing comment. Returns the id of the new comment.',
+        'Adds a comment to an issue, or a reply to an existing comment. If the issue is in a public project, anyone on the internet can read it. ' +
+        'Returns the id of the new comment.',
       inputSchema: {
         key: issueKey,
         body: z.string().min(1).max(20_000),
@@ -363,7 +397,7 @@ function buildServer(auth: Auth, api: CallApi) {
           .optional()
           .describe('Id of the comment to reply to, from get_issue. Replies cannot be replied to.'),
       },
-      annotations: writes,
+      annotations: writesInPublic,
     },
     ({ key, body, replyTo }) =>
       run(async () => {
@@ -381,7 +415,7 @@ function buildServer(auth: Auth, api: CallApi) {
     {
       title: 'Delete issue',
       description:
-        'Permanently deletes an issue, with its comments and activity. This cannot be undone. ' +
+        'Permanently deletes an issue, with its comments and activity. This cannot be undone. Its sub-issues are kept, without a parent. ' +
         'Its key is not reused by another issue. Returns the key that was deleted.',
       inputSchema: { key: issueKey },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -389,7 +423,7 @@ function buildServer(auth: Auth, api: CallApi) {
     ({ key }) =>
       run(async () => {
         await api('DELETE', issuePath(key))
-        return { deleted: key.trim().toUpperCase() }
+        return { deleted: normalKey(key) }
       }),
   )
   const projectFields = {
@@ -444,7 +478,7 @@ function buildServer(auth: Auth, api: CallApi) {
         name: z.string().trim().min(1).max(60).optional().describe('New name'),
         ...projectFields,
       },
-      annotations: { ...writes, idempotentHint: true },
+      annotations: { ...writesInPublic, idempotentHint: true },
     },
     ({ project, name, ...input }) =>
       run(async () => {

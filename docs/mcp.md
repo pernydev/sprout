@@ -45,13 +45,13 @@ The token is shown once. It can do what you can do in that workspace, so treat i
 
 | Tool | What it does |
 | --- | --- |
-| `get_workspace` | The workspace, who the token acts as, and its teams, members, labels and projects |
-| `list_issues` | Lists issues, filtered by team, status, priority, assignee, label, project or search text |
-| `get_issue` | One issue in full, with its activity, comments and replies |
-| `create_issue` | Creates an issue in a team |
-| `update_issue` | Changes an issue's title, description, status, priority, assignee, labels, project or deadline |
+| `get_workspace` | The workspace, who the token acts as, and its teams, members, labels and projects, and which of those are public |
+| `list_issues` | Lists issues, filtered by team, status, priority, assignee, label, project, parent or search text |
+| `get_issue` | One issue in full, with its parent or sub-issues, activity, comments and replies |
+| `create_issue` | Creates an issue in a team, or a sub-issue with `parent` |
+| `update_issue` | Changes an issue's title, description, status, priority, assignee, labels, project, deadline or parent |
 | `add_comment` | Comments on an issue, or replies to a comment |
-| `delete_issue` | Permanently deletes an issue, with its comments and activity |
+| `delete_issue` | Permanently deletes an issue, with its comments and activity. Its sub-issues are kept |
 | `create_project` | Creates a project, with an optional description, status, lead, target date and teams |
 | `update_project` | Changes a project's name, description, status, lead, target date or teams |
 | `create_label` | Creates a label |
@@ -66,6 +66,8 @@ The token is shown once. It can do what you can do in that workspace, so treat i
 Tools take the names people use: a team's ID (`ENG`), a person's name or email (or `me`), and label and project names. Names made with `create_project`, `create_label` and `create_team` work in the issue tools straight away. Changes made through MCP show up in the issue's activity and send the same notifications as changes made in the app.
 
 `delete_issue` cannot be undone, so MCP clients that ask before running destructive tools will ask before this one. There are no tools yet for renaming or deleting labels, projects or teams, because the API has no endpoints for them.
+
+**An assistant cannot move an issue into a public project**, because that shows the issue and its comments to anyone on the internet. A person has to do it in Sprout. It can create issues there, and change and comment on those that are already public.
 
 **Pull requests can only be read.** There are no tools to comment on, review or merge one, and an assistant's token is refused by the API as well. What is written in a pull request comes from outside, and could be meant to talk an assistant into approving it.
 

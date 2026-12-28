@@ -28,6 +28,8 @@ export const issueEventType = pgEnum('issue_event_type', [
   'status_changed',
   'labeled',
   'commented',
+  'parent_set',
+  'parent_removed',
 ])
 
 export const workspaceRole = pgEnum('workspace_role', ['owner', 'member'])
@@ -70,6 +72,8 @@ export const instanceSettings = pgTable('instance_settings', {
   allowSignUp: boolean().notNull().default(true),
   /** Whether people may sign in with an email and password. Administrators always can. */
   allowPasswordSignIn: boolean().notNull().default(true),
+  /** Whether workspace owners may show a project to anyone on the internet. */
+  allowPublicProjects: boolean().notNull().default(false),
 })
 
 /** Single sign-on providers that speak OpenID Connect, set up by an administrator. */
@@ -440,6 +444,9 @@ export const projects = pgTable(
     /** Who is responsible for the project; cleared if their account is deleted. */
     leadId: uuid().references(() => users.id, { onDelete: 'set null' }),
     targetDate: date(),
+    /** Since when anyone on the internet can read the project and its issues. Null: only the workspace can. */
+    publicSince: timestamp({ withTimezone: true }),
+    publishedById: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
   (table) => [unique().on(table.workspaceId, table.name)],
@@ -480,13 +487,18 @@ export const issues = pgTable(
     priority: issuePriority().notNull().default('none'),
     assigneeId: uuid().references(() => users.id, { onDelete: 'set null' }),
     projectId: uuid().references(() => projects.id, { onDelete: 'set null' }),
+    /**
+     * Set on a sub-issue: the issue it is part of, in the same workspace. Never the ID of another sub-issue.
+     * Take `lockHierarchy` before changing it.
+     */
+    parentId: uuid().references((): AnyPgColumn => issues.id, { onDelete: 'set null' }),
     /** Calendar date with no time or zone, as `YYYY-MM-DD`. */
     deadline: date({ mode: 'string' }),
     createdById: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [unique().on(table.workspaceId, table.key), index().on(table.teamId)],
+  (table) => [unique().on(table.workspaceId, table.key), index().on(table.teamId), index().on(table.projectId), index().on(table.parentId)],
 )
 
 export const issueLabels = pgTable(
@@ -527,7 +539,7 @@ export const issueEvents = pgTable(
     agentRunId: uuid().references((): AnyPgColumn => agentRuns.id, { onDelete: 'set null' }),
     /** The runner's id for what the agent asked for, so that it is done once. */
     agentRequestId: uuid(),
-    /** Display text for what the event points at: the new status, assignee or label. */
+    /** Display text for what the event points at: the new status, assignee or label, or the key of the parent issue. */
     target: text(),
     body: text(),
     /** File details only; nothing is uploaded yet. */

@@ -1,4 +1,4 @@
-import { type QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Issue } from '@/lib/types'
 import {
   type AgentAccounts,
@@ -75,6 +75,17 @@ export const teamProjectsQuery = (teamId: string) =>
 
 export const projectQuery = (id: string) =>
   queryOptions({ queryKey: ['projects', 'detail', id], queryFn: () => api.getProject(id) })
+
+/** Ids of the projects that anyone on the internet can read. */
+export function usePublicProjectIds() {
+  const projects = useQuery(projectsQuery).data ?? []
+  return new Set(projects.filter((project) => project.publicSince).map((project) => project.id))
+}
+
+export const publicProjectQuery = (id: string) =>
+  queryOptions({ queryKey: ['public', 'project', id], queryFn: () => api.getPublicProject(id) })
+export const publicIssueQuery = (projectId: string, key: string) =>
+  queryOptions({ queryKey: ['public', 'issue', projectId, key], queryFn: () => api.getPublicIssue(projectId, key) })
 
 export const notificationsQuery = queryOptions({
   queryKey: ['notifications'],
@@ -190,6 +201,15 @@ export function useCreateProject() {
   return useMutation({
     mutationFn: api.createProject,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
+  })
+}
+
+export function useSetProjectPublic(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (isPublic: boolean) => api.setProjectPublic(id, isPublic),
+    onSuccess: (project) => queryClient.setQueryData(projectQuery(id).queryKey, project),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
   })
 }
 
@@ -381,6 +401,7 @@ export function useUpdateSettings() {
     mutationFn: api.updateSettings,
     onSuccess: (settings) => {
       queryClient.setQueryData(settingsQuery.queryKey, settings)
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
       return queryClient.invalidateQueries({ queryKey: authConfigQuery.queryKey })
     },
   })
@@ -435,26 +456,32 @@ export function useRevokeToken() {
 // ---------------------------------------------------------------------------
 // Issues
 
+/** A parent shows its sub-issues and they show their parent, so a change to one issue can show on others that were opened. */
+const refreshOtherIssues = (queryClient: QueryClient, key: string) =>
+  queryClient.invalidateQueries({ queryKey: ['issues', 'detail'], predicate: (query) => query.queryKey[2] !== key })
+
 export function useCreateIssue() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (draft: IssueDraft) => api.createIssue(draft),
     onSuccess: (issue) => {
       queryClient.setQueryData(issueQuery(issue.key).queryKey, issue)
+      void refreshOtherIssues(queryClient, issue.key)
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
       return queryClient.invalidateQueries({ queryKey: ['issues', 'list'] })
     },
   })
 }
 
-export function useUpdateIssue(key: string) {
+/** `isSilent` is for where the caller shows failures itself. */
+export function useUpdateIssue(key: string, { isSilent = false } = {}) {
   const queryClient = useQueryClient()
   const detailKey = issueQuery(key).queryKey
   return useMutation({
-    meta: { failure: `${key} could not be saved. Try again.` },
+    meta: { failure: isSilent ? undefined : `${key} could not be saved. Try again.` },
     mutationFn: (patch: IssuePatch) => api.updateIssue(key, patch),
     // Apply the change to the open issue immediately so edits feel instant.
-    onMutate: async (patch) => {
+    onMutate: async ({ confirmPublic: _confirmPublic, ...patch }) => {
       await queryClient.cancelQueries({ queryKey: detailKey })
       const previous = queryClient.getQueryData(detailKey)
       queryClient.setQueryData(detailKey, (issue) => (issue ? { ...issue, ...patch } : issue))
@@ -464,7 +491,10 @@ export function useUpdateIssue(key: string) {
       if (context?.previous) queryClient.setQueryData(detailKey, context.previous)
     },
     // The response includes the timeline entries the server recorded for the change.
-    onSuccess: (issue) => queryClient.setQueryData(detailKey, issue),
+    onSuccess: (issue) => {
+      queryClient.setQueryData(detailKey, issue)
+      void refreshOtherIssues(queryClient, key)
+    },
     onSettled: () => {
       // Moving an issue between statuses or projects changes a project's progress.
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
@@ -475,13 +505,14 @@ export function useUpdateIssue(key: string) {
 
 /**
  * Changes an issue from a list, where many issues are on screen at once. The change shows
- * in every loaded list straight away, and is undone if saving fails.
+ * in every loaded list straight away, and is undone if saving fails. `isSilent` is for where the caller shows
+ * failures itself.
  */
-export function useUpdateListedIssue() {
+export function useUpdateListedIssue({ isSilent = false } = {}) {
   const queryClient = useQueryClient()
   const lists = { queryKey: ['issues', 'list'] }
   return useMutation({
-    meta: { failure: 'The issue could not be saved, so it is back as it was. Try again.' },
+    meta: { failure: isSilent ? undefined : 'The issue could not be saved, so it is back as it was. Try again.' },
     mutationFn: ({ key, patch }: { key: string; patch: IssuePatch }) => api.updateIssue(key, patch),
     onMutate: async ({ key, patch }) => {
       await queryClient.cancelQueries(lists)
@@ -494,7 +525,10 @@ export function useUpdateListedIssue() {
     onError: (_error, _input, context) => {
       for (const [queryKey, issues] of context?.previous ?? []) queryClient.setQueryData(queryKey, issues)
     },
-    onSuccess: (issue) => queryClient.setQueryData(issueQuery(issue.key).queryKey, issue),
+    onSuccess: (issue) => {
+      queryClient.setQueryData(issueQuery(issue.key).queryKey, issue)
+      void refreshOtherIssues(queryClient, issue.key)
+    },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
       return queryClient.invalidateQueries(lists)
@@ -508,6 +542,7 @@ export function useDeleteIssue(key: string) {
     mutationFn: () => api.deleteIssue(key),
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: issueQuery(key).queryKey })
+      void refreshOtherIssues(queryClient, key)
       void queryClient.invalidateQueries({ queryKey: notificationsQuery.queryKey })
       return queryClient.invalidateQueries({ queryKey: ['issues', 'list'] })
     },

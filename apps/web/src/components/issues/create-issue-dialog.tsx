@@ -1,4 +1,4 @@
-import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, Folder01Icon, Globe02Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
@@ -14,7 +14,7 @@ import selectStyles from '@/components/ui/select/select.module.css'
 import { Textarea } from '@/components/ui/textarea/textarea'
 import type { Project } from '@/lib/api/client'
 import { labelsQuery, membersQuery, projectsQuery, teamsQuery, useCreateIssue, useCreateLabel } from '@/lib/api/queries'
-import type { IssuePriority, IssueStatus, Named } from '@/lib/types'
+import type { Issue, IssuePriority, IssueStatus, Named } from '@/lib/types'
 import {
   ISSUE_STATUS_LABEL,
   ISSUE_STATUS_ORDER,
@@ -24,13 +24,14 @@ import {
   StatusGlyph,
 } from './issue-meta'
 
-/** The "New issue" dialog. Opens the new issue once it is created. */
+/** The "New issue" dialog. Opens the new issue once it is created, unless it is a sub-issue. */
 export function CreateIssueDialog({
   open,
   onOpenChange,
   status,
   initialTeamId,
   project,
+  parent,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -39,12 +40,19 @@ export function CreateIssueDialog({
   status?: IssueStatus
   /** Files the issue under this project, which is then shown rather than asked. */
   project?: Project
+  /** Makes it a sub-issue of this one, starting in the same team and project. */
+  parent?: Issue
 }) {
+  const purpose = parent
+    ? `Part of ${parent.key}: ${parent.title}`
+    : project
+      ? `Filed under ${project.name}.`
+      : 'Describe the work, then file it with a team.'
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title="New issue"
-        description={project ? `Filed under ${project.name}.` : 'Describe the work, then file it with a team.'}
+        title={parent ? 'New sub-issue' : 'New issue'}
+        description={purpose}
         className={styles.dialog}
       >
         {/* Mounted only while open, so every opening starts from fresh state. */}
@@ -53,6 +61,7 @@ export function CreateIssueDialog({
             initialTeamId={initialTeamId}
             initialStatus={status ?? 'todo'}
             project={project}
+            parent={parent}
             onDone={() => onOpenChange(false)}
           />
         )}
@@ -77,11 +86,13 @@ function CreateIssueForm({
   initialStatus,
   initialTeamId,
   project,
+  parent,
   onDone,
 }: {
   initialTeamId?: string
   initialStatus: IssueStatus
   project?: Project
+  parent?: Issue
   onDone: () => void
 }) {
   const createIssue = useCreateIssue()
@@ -92,7 +103,11 @@ function CreateIssueForm({
   const hasNoTeam = allTeams.data !== undefined && teams.length === 0
   const teamsFailed = allTeams.isError && !allTeams.data
   const members = useQuery(membersQuery).data ?? []
-  const projects = useQuery(projectsQuery).data ?? []
+  const loadedProjects = useQuery(projectsQuery).data
+  const knownProjects = loadedProjects ?? []
+  // The parent's project is offered even before the list has loaded.
+  const projects: (Named & { publicSince?: string | null })[] =
+    parent?.project && !knownProjects.some(({ id }) => id === parent.project?.id) ? [parent.project, ...knownProjects] : knownProjects
   const knownLabels = useQuery(labelsQuery).data ?? []
 
   const [title, setTitle] = useState('')
@@ -101,14 +116,19 @@ function CreateIssueForm({
   const [status, setStatus] = useState<IssueStatus>(initialStatus)
   const [priority, setPriority] = useState<IssuePriority>('none')
   const [assigneeId, setAssigneeId] = useState(NONE)
-  const [projectId, setProjectId] = useState(NONE)
+  const [projectId, setProjectId] = useState(parent?.project?.id ?? NONE)
   const [labels, setLabels] = useState<Named[]>([])
 
   // Unless one was picked: the page's team, else one of the project's own, else the first the user is in.
   const projectTeam = project && teams.find((team) => project.teams.some((own) => own.id === team.id))
-  const teamId = pickedTeam ?? initialTeamId ?? projectTeam?.id ?? teams[0]?.id
+  // Someone who is not in the parent's team files it with their own.
+  const parentTeam = teams.find((team) => team.id === parent?.teamId)
+  const teamId = pickedTeam ?? initialTeamId ?? parentTeam?.id ?? projectTeam?.id ?? teams[0]?.id
+  const chosenProject = project ?? projects.find((candidate) => candidate.id === projectId)
   const trimmed = title.trim()
-  const canSubmit = trimmed !== '' && teamId !== undefined && !createIssue.isPending
+  // Until the list has loaded, nobody can be told whether the parent's project is public.
+  const isProjectKnown = !chosenProject || project !== undefined || loadedProjects !== undefined
+  const canSubmit = trimmed !== '' && teamId !== undefined && isProjectKnown && !createIssue.isPending
   // Labels just created are shown before the label list refetches.
   const allLabels = [...knownLabels, ...labels.filter((label) => !knownLabels.some((known) => known.id === label.id))]
 
@@ -116,7 +136,6 @@ function CreateIssueForm({
     event?.preventDefault()
     if (!canSubmit) return
     const assignee = members.find((member) => member.id === assigneeId)
-    const chosen = project ?? projects.find((candidate) => candidate.id === projectId)
     createIssue.mutate(
       {
         teamId,
@@ -125,13 +144,14 @@ function CreateIssueForm({
         status,
         priority,
         assignee: assignee ? { id: assignee.id, name: assignee.name } : null,
-        project: chosen ? { id: chosen.id, name: chosen.name } : null,
+        project: chosenProject ? { id: chosenProject.id, name: chosenProject.name } : null,
         labels,
+        parent: parent && { key: parent.key, title: parent.title, status: parent.status },
       },
       {
         onSuccess: (issue) => {
           onDone()
-          void navigate({ to: '/issues/$issueKey', params: { issueKey: issue.key } })
+          if (!parent) void navigate({ to: '/issues/$issueKey', params: { issueKey: issue.key } })
         },
       },
     )
@@ -241,7 +261,14 @@ function CreateIssueForm({
             label="Project"
             value={projectId}
             onValueChange={setProjectId}
-            options={[{ value: NONE, label: 'No project' }, ...projects.map(({ id, name }) => ({ value: id, label: name }))]}
+            options={[
+              { value: NONE, label: 'No project' },
+              ...projects.map(({ id, name, publicSince }) => ({
+                value: id,
+                label: name,
+                icon: <Icon icon={publicSince ? Globe02Icon : Folder01Icon} size={16} />,
+              })),
+            ]}
           />
           {labelsField}
         </div>
@@ -257,6 +284,9 @@ function CreateIssueForm({
             </button>
           )}
         </p>
+      )}
+      {chosenProject?.publicSince && (
+        <p className={styles.note}>{chosenProject.name} is public, so anyone on the internet will be able to read this issue.</p>
       )}
       <div className={styles.footer}>
         {createIssue.isError && (

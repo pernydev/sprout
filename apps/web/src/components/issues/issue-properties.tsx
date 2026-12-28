@@ -1,4 +1,4 @@
-import { Folder01Icon, Tag01Icon } from '@hugeicons/core-free-icons'
+import { Folder01Icon, Globe02Icon, Tag01Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { TeamMark } from '@/components/teams/team-mark'
@@ -10,12 +10,13 @@ import { Property, PropertyList, PropertySection } from '@/components/ui/propert
 import propertyStyles from '@/components/ui/property.module.css'
 import type { IssuePatch } from '@/lib/api/client'
 import { labelsQuery, membersQuery, projectsQuery, teamsQuery, useCreateLabel, useCreateProject } from '@/lib/api/queries'
-import type { Issue, IssueRef, IssueStatus } from '@/lib/types'
+import type { Issue, IssueRef, IssueStatus, Named } from '@/lib/types'
 import { AgentSection } from '@/components/agents/agent-section'
 import { IssuePullRequests } from '@/components/pull-requests/issue-pull-requests'
 import { ISSUE_STATUS_LABEL, PRIORITY_LABEL, PriorityGlyph, StatusGlyph, isOverdue } from './issue-meta'
 import { UnassignedMark, peopleOptions, priorityOptions, statusOptions } from './issue-pickers'
 import styles from './issue-properties.module.css'
+import { ParentProperty } from './parent-property'
 
 function IssueRefs({ title, issues }: { title: string; issues: IssueRef[] }) {
   if (issues.length === 0) return null
@@ -59,7 +60,7 @@ export function IssueProperties({
   const people =
     issue.assignee && !members.some((member) => member.id === issue.assignee?.id) ? [issue.assignee, ...members] : members
   const labels = [...knownLabels, ...issue.labels.filter((label) => !knownLabels.some((known) => known.id === label.id))]
-  const projects =
+  const projects: (Named & { publicSince?: string | null })[] =
     issue.project && !knownProjects.some((project) => project.id === issue.project?.id)
       ? [issue.project, ...knownProjects]
       : knownProjects
@@ -190,7 +191,8 @@ export function IssueProperties({
                 ...projects.map((project) => ({
                   value: project.id,
                   label: project.name,
-                  icon: <Icon icon={Folder01Icon} size={16} />,
+                  icon: <Icon icon={project.publicSince ? Globe02Icon : Folder01Icon} size={16} />,
+                  note: project.publicSince ? 'Public' : undefined,
                 })),
               ]}
               value={issue.project?.id ?? NONE}
@@ -223,6 +225,8 @@ export function IssueProperties({
               }
             />
           </Property>
+          {/* An issue that has sub-issues cannot become one. */}
+          {issue.subIssueCount === 0 && <ParentProperty issue={issue} />}
           {/* Moving an issue to another team would change its key, so the team is shown, not edited. */}
           <Property label="Team">
             <span className={propertyStyles.static} title="The team is fixed once an issue is filed">

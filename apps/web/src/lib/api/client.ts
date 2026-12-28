@@ -8,10 +8,14 @@ import type {
   Attachment,
   Issue,
   IssuePriority,
+  IssueRef,
   IssueStatus,
+  ListedIssue,
   Named,
+  Person,
   PullRequestRef,
   PullRequestState,
+  SubIssue,
 } from '@/lib/types'
 import type { AgentVerdict } from './pull-requests'
 
@@ -86,6 +90,8 @@ export interface Session {
 export interface AuthConfig {
   allowSignUp: boolean
   allowPasswordSignIn: boolean
+  /** Whether owners may make a project public. */
+  allowPublicProjects: boolean
   /** Single sign-on providers to offer. */
   providers: { slug: string; name: string }[]
 }
@@ -93,6 +99,8 @@ export interface AuthConfig {
 export interface InstanceSettings {
   allowSignUp: boolean
   allowPasswordSignIn: boolean
+  /** Turning this off makes every public project private again. */
+  allowPublicProjects: boolean
 }
 
 /** A single sign-on provider as an administrator sees it. The client secret is never sent back. */
@@ -385,23 +393,52 @@ export interface IssueDraft {
   assignee?: Named | null
   project?: Named | null
   labels?: Named[]
+  /** Makes it a sub-issue of this one. */
+  parent?: IssueRef | null
 }
 
 export type ProjectStatus = 'planned' | 'in_progress' | 'completed' | 'cancelled'
 
-/** A named piece of work that issues from any team can belong to. */
-export interface Project extends Named {
+/** What everyone who can see a project is told about it. */
+export interface ProjectOverview extends Named {
   description: string
   status: ProjectStatus
-  lead: Named | null
+  lead: Person | null
   /** `YYYY-MM-DD`, or null. */
   targetDate: string | null
   createdAt: string
   /** How many issues it has, and how many of those are done. */
   issueCount: number
   doneCount: number
+}
+
+/** A named piece of work that issues from any team can belong to. */
+export interface Project extends ProjectOverview {
+  lead: Named | null
+  /** When it was made readable for anyone on the internet, or null if it is private. */
+  publicSince: string | null
   /** The teams it belongs to, and so is listed under. */
   teams: (Named & { key: string })[]
+}
+
+export type PublicTeam = Omit<Team, 'joined'>
+
+/** A public project, as anyone sees it without signing in. */
+export interface PublicProject {
+  workspace: { name: string }
+  project: ProjectOverview & { teams: PublicTeam[] }
+  issues: ListedIssue[]
+  /** Whether there are more issues than were sent. */
+  truncated: boolean
+}
+
+/** An issue in a public project. */
+export interface PublicIssue extends ListedIssue {
+  description: string
+  team: PublicTeam
+  activity: ActivityEvent[]
+  /** Only those from public repositories. */
+  pullRequests: (PullRequestRef & { url: string })[]
 }
 
 /** Fields of a project that can be set. `lead` is sent as its id. */
@@ -424,9 +461,12 @@ const toProjectBody = ({ lead, ...rest }: Partial<ProjectInput>) => ({
 export type IssuePatch = Partial<
   Pick<
     Issue,
-    'title' | 'description' | 'status' | 'priority' | 'assignee' | 'deadline' | 'project' | 'labels'
+    'title' | 'description' | 'status' | 'priority' | 'assignee' | 'deadline' | 'project' | 'labels' | 'parent'
   >
->
+> & {
+  /** Moving an issue into a public project is refused without this. */
+  confirmPublic?: boolean
+}
 
 export interface CommentBody {
   body: string
@@ -549,11 +589,16 @@ export interface IssueNotification {
   issue: { key: string; title: string; status: IssueStatus }
 }
 
-interface WireReply {
-  id: string
-  actor: Named | null
+interface WireAuthor {
+  actor: Person | null
   /** Set if an agent did it for the actor. */
-  agentRunId: string | null
+  agentRunId?: string | null
+  /** Sent instead of the run on public pages. */
+  isAgent?: boolean
+}
+
+interface WireReply extends WireAuthor {
+  id: string
   body: string | null
   attachments: Attachment[]
   createdAt: string
@@ -565,10 +610,17 @@ interface WireEvent extends WireReply {
   replies: WireReply[]
 }
 
-type WireIssue = Omit<Issue, 'activity' | 'linkedPullRequests' | 'blockedBy' | 'blocking' | 'related'> & {
-  /** Present on a single issue; omitted from lists. */
+type WireIssue = Omit<Issue, 'activity' | 'subIssues' | 'linkedPullRequests' | 'blockedBy' | 'blocking' | 'related'> & {
+  /** These are present on a single issue; omitted from lists. */
   activity?: WireEvent[]
+  subIssues?: SubIssue[]
   pullRequests?: PullRequestRef[]
+}
+
+interface WirePublicIssue {
+  workspace: { name: string }
+  project: Named
+  issue: Omit<PublicIssue, 'activity'> & { activity: WireEvent[] }
 }
 
 type WirePullRequestNotification = Omit<PullRequestNotification, 'time' | 'actor'> & {
@@ -609,25 +661,23 @@ export function timeInWords(time: string) {
 }
 
 /** An agent acts for the person who started it, and is never shown as them. */
-function actorName({ actor, agentRunId }: { actor: Named | null; agentRunId: string | null }) {
+function toAuthor({ actor, agentRunId, isAgent = Boolean(agentRunId) }: WireAuthor) {
   const name = actor?.name ?? 'Deleted user'
-  return agentRunId ? `Agent for ${name}` : name
+  return { actor: isAgent ? `Agent for ${name}` : name, isAgent, agentRunId: agentRunId ?? undefined }
 }
 
 function toEvent(event: WireEvent): ActivityEvent {
   return {
     id: event.id,
     type: event.type,
-    actor: actorName(event),
-    agentRunId: event.agentRunId ?? undefined,
+    ...toAuthor(event),
     time: relativeTime(event.createdAt),
     target: event.target ?? undefined,
     body: event.body ?? undefined,
     attachments: event.attachments,
     replies: event.replies.map((reply) => ({
       id: reply.id,
-      actor: actorName(reply),
-      agentRunId: reply.agentRunId ?? undefined,
+      ...toAuthor(reply),
       body: reply.body ?? '',
       time: relativeTime(reply.createdAt),
       attachments: reply.attachments,
@@ -649,6 +699,10 @@ function toIssue(issue: WireIssue): Issue {
     labels: issue.labels,
     createdAt: issue.createdAt,
     updatedAt: issue.updatedAt,
+    parent: issue.parent,
+    subIssueCount: issue.subIssueCount,
+    subIssueDoneCount: issue.subIssueDoneCount,
+    subIssues: issue.subIssues ?? [],
     linkedPullRequests: issue.pullRequests ?? [],
     // The backend does not store these relations yet.
     blockedBy: [],
@@ -658,13 +712,14 @@ function toIssue(issue: WireIssue): Issue {
   }
 }
 
-/** The API takes ids where the UI holds `{ id, name }` objects. */
-function toIssueBody({ assignee, project, labels, ...rest }: IssuePatch & Partial<IssueDraft>) {
+/** The API takes ids where the UI holds `{ id, name }` objects, and the key of the parent. */
+function toIssueBody({ assignee, project, labels, parent, ...rest }: IssuePatch & Partial<IssueDraft>) {
   return {
     ...rest,
     ...(assignee === undefined ? {} : { assigneeId: assignee?.id ?? null }),
     ...(project === undefined ? {} : { projectId: project?.id ?? null }),
     ...(labels === undefined ? {} : { labelIds: labels.map((label) => label.id) }),
+    ...(parent === undefined ? {} : { parentKey: parent?.key ?? null }),
   }
 }
 
@@ -836,6 +891,19 @@ export const api = {
   updateProject: (id: string, changes: Partial<ProjectInput>) =>
     request<Project>('PATCH', `/projects/${segment(id)}`, toProjectBody(changes)),
 
+  setProjectPublic: (id: string, isPublic: boolean) =>
+    request<Project>('PUT', `/projects/${segment(id)}/public`, { isPublic }),
+
+  /** These two work without being signed in. */
+  getPublicProject: (id: string) => request<PublicProject>('GET', `/public/projects/${segment(id)}`),
+  getPublicIssue: async (projectId: string, key: string) => {
+    const { issue, ...rest } = await request<WirePublicIssue>(
+      'GET',
+      `/public/projects/${segment(projectId)}/issues/${segment(key)}`,
+    )
+    return { ...rest, issue: { ...issue, activity: issue.activity.map(toEvent) } }
+  },
+
   /** All issues, or only one team's or one project's. List items have no activity. */
   listIssues: async (filter: { teamId?: string; projectId?: string } = {}) => {
     const params = new URLSearchParams()
@@ -867,7 +935,7 @@ export const api = {
         const time = relativeTime(wire.createdAt)
         if (wire.type === 'agent') return { ...wire, time }
         if (wire.type === 'pull_request') return { ...wire, time, actor: wire.actor?.name ?? null }
-        return { ...wire, time, actor: actorName(wire) }
+        return { ...wire, time, actor: toAuthor(wire).actor }
       },
     ),
   getNotificationSettings: () => request<NotificationSettings>('GET', '/account/notifications'),

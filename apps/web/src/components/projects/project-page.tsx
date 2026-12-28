@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { CreateIssueDialog } from '@/components/issues/create-issue-dialog'
-import { IssueListLoading } from '@/components/issues/issue-list'
 import { EditableMarkdown } from '@/components/markdown/editable-markdown'
 import { CreateButton } from '@/components/page/create-button'
 import {
@@ -12,7 +11,6 @@ import {
   CurrentCrumb,
   DetailHeader,
   DetailLayout,
-  DetailLoading,
   DetailPage,
   detailState,
   detailTitle,
@@ -26,9 +24,12 @@ import { NotFoundError, type Project } from '@/lib/api/client'
 import { issuesQuery, projectQuery, useUpdateProject } from '@/lib/api/queries'
 import type { IssueStatus } from '@/lib/types'
 import { ProjectIssues } from './project-issues'
+import { LoadingProject } from './project-loading'
 import styles from './project-page.module.css'
 import { ProjectProperties } from './project-properties'
 import { ProjectSummary } from './project-summary'
+import { PublicBadge } from './public-badge'
+import { ShareProject } from './share-project'
 
 function LoadedProject({ project, onCreate }: { project: Project; onCreate: (status?: IssueStatus) => void }) {
   const update = useUpdateProject(project.id)
@@ -78,13 +79,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
 
   let body
   if (project.isPending) {
-    body = (
-      <DetailLoading label="Loading project">
-        <div className="@container">
-          <IssueListLoading groups={[4]} />
-        </div>
-      </DetailLoading>
-    )
+    body = <LoadingProject />
   } else if (project.data && !missing) {
     // Keyed so a half-typed edit never carries over to another project.
     body = <LoadedProject key={project.data.id} project={project.data} onCreate={create} />
@@ -121,7 +116,13 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           </>
         }
       >
-        {project.data && !missing && <CreateButton label="New issue" onClick={() => create()} />}
+        {project.data && !missing && (
+          <>
+            {project.data.publicSince && <PublicBadge />}
+            <ShareProject project={project.data} />
+            <CreateButton label="New issue" onClick={() => create()} />
+          </>
+        )}
       </DetailHeader>
 
       {body}

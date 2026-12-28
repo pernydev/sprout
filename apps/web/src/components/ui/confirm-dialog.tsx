@@ -16,6 +16,7 @@ export function ConfirmDialog({
   error,
   confirmLabel,
   cancelLabel = 'Cancel',
+  isPrimary = false,
   isPending = false,
   isDisabled = false,
   onConfirm,
@@ -29,6 +30,8 @@ export function ConfirmDialog({
   error?: string | false | null
   confirmLabel: string
   cancelLabel?: string
+  /** For what takes nothing away, and so does not need the colour of danger. */
+  isPrimary?: boolean
   isPending?: boolean
   isDisabled?: boolean
   onConfirm: () => void
@@ -46,7 +49,15 @@ export function ConfirmDialog({
           <Button type="button" variant="ghost" size="sm" disabled={isPending} onClick={onClose}>
             {cancelLabel}
           </Button>
-          <Button type="button" variant="danger" size="sm" loading={isPending} disabled={isDisabled} onClick={onConfirm}>
+          <Button
+            type="button"
+            variant={isPrimary ? 'primary' : 'danger'}
+            data-primary={isPrimary ? '' : undefined}
+            size="sm"
+            loading={isPending}
+            disabled={isDisabled}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </Button>
         </div>
