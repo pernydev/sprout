@@ -24,10 +24,10 @@ export function EditableText({
   const [committed, setCommitted] = useState(value)
   const element = useRef<HTMLTextAreaElement>(null)
 
-  // A new value from outside (a server response, a failed save rolling back) replaces the draft.
+  // A new value from outside replaces the draft, unless someone is typing another one.
   if (value !== committed) {
     setCommitted(value)
-    setDraft(value)
+    if (draft === committed) setDraft(value)
   }
 
   useAutoHeight(element, draft)

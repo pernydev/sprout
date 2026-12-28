@@ -219,6 +219,8 @@ describe('what pages are shown', () => {
     assert.deepEqual(shown.linkedPullRequests.map(({ id, state }: any) => [id, state]), [['new', 'open'], ['known', 'merged'], ['old', 'open']])
     assert.deepEqual(shown.activity.map(({ body, actor }: any) => [body, actor]), [['Hi', 'Ben'], ['New', 'Ada']])
     assert.deepEqual(shown.activity[0].replies.map(({ body }: any) => body), ['Reply'])
+    // It cannot be answered before it has its real id.
+    assert.deepEqual(shown.activity.map(({ isUnsaved }: any) => isUnsaved === true), [false, true])
     assert.equal(shown.description, 'Text')
     assert.equal(read.activity[0].replies.length, 0)
   })

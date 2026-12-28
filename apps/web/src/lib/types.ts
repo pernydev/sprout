@@ -141,6 +141,8 @@ export interface Reply {
 /** One entry in an issue's timeline. */
 export interface ActivityEvent {
   id: string
+  /** Shown before it is saved, with an id that is not the real one. */
+  isUnsaved?: boolean
   type: ActivityType
   actor: string
   /** Whether an agent did it for someone, whom `actor` names too. */

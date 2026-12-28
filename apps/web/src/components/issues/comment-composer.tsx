@@ -15,13 +15,15 @@ export interface Written {
   files: File[]
 }
 
+const NOTHING: Written = { body: '', files: [] }
+
 /**
  * Where a comment or reply is written: one box that grows with the text, with attach and send underneath.
  * Ctrl/Cmd+Enter sends; plain Enter adds a line. What could not be sent comes back.
  */
 export function CommentComposer({
   onSubmit,
-  initial = { body: '', files: [] },
+  initial = NOTHING,
   placeholder = 'Leave a comment',
   submitLabel = 'Comment',
   autoFocus = false,
@@ -30,6 +32,7 @@ export function CommentComposer({
   onCancel,
 }: {
   onSubmit: (body: string, files: File[]) => Promise<unknown>
+  /** What could not be sent from a box that is gone. It can still come once something new has been typed. */
   initial?: Written
   placeholder?: string
   submitLabel?: string
@@ -43,12 +46,22 @@ export function CommentComposer({
 }) {
   const [body, setBody] = useState(initial.body)
   const [files, setFiles] = useState(initial.files)
+  const [taken, setTaken] = useState(initial)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const trimmed = body.trim()
   const isEmpty = trimmed === '' && files.length === 0
   const isTooMuch = files.length > MAX_ATTACHMENTS || files.some((file) => file.size > MAX_ATTACHMENT_BYTES)
   const canSend = !isEmpty && !isTooMuch
+
+  function putBack(written: Written) {
+    setBody((since) => [written.body, since].filter(Boolean).join('\n\n'))
+    setFiles((since) => [...written.files, ...since])
+  }
+  if (initial !== taken) {
+    setTaken(initial)
+    putBack(initial)
+  }
 
   useAutoHeight(textarea, body)
 
@@ -64,10 +77,7 @@ export function CommentComposer({
     if (!canSend) return
     setBody('')
     setFiles([])
-    onSubmit(trimmed, files).catch(() => {
-      setBody((since) => [trimmed, since].filter(Boolean).join('\n\n'))
-      setFiles((since) => [...files, ...since])
-    })
+    onSubmit(trimmed, files).catch(() => putBack({ body: trimmed, files }))
   }
 
   function onKeyDown(event: KeyboardEvent) {

@@ -187,8 +187,8 @@ CREATE CONSTRAINT TRIGGER sync AFTER INSERT OR UPDATE ON "pull_request_actions" 
   EXECUTE FUNCTION sync_pull_part();--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER sync AFTER INSERT OR DELETE ON "agent_runs" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION sync_agent_run();--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER sync_update AFTER UPDATE ON "agent_runs" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
-  WHEN (to_jsonb(old) - '{input,issue_answers,due_at,claim_id,failing_since,remove_at,stop_pending,push_until}'::text[]
-    IS DISTINCT FROM to_jsonb(new) - '{input,issue_answers,due_at,claim_id,failing_since,remove_at,stop_pending,push_until}'::text[])
+  WHEN (to_jsonb(old) - '{input,issue_answers,due_at,claim_id,failing_since,remove_at,stop_pending,push_until,connection_id,account_id,account_revision,committer_email,limits}'::text[]
+    IS DISTINCT FROM to_jsonb(new) - '{input,issue_answers,due_at,claim_id,failing_since,remove_at,stop_pending,push_until,connection_id,account_id,account_revision,committer_email,limits}'::text[])
   EXECUTE FUNCTION sync_agent_run();--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER sync AFTER INSERT OR UPDATE OR DELETE ON "agent_reviews" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION sync_run_part();--> statement-breakpoint
 CREATE CONSTRAINT TRIGGER sync AFTER INSERT OR UPDATE OR DELETE ON "agent_run_pushes" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION sync_run_part();--> statement-breakpoint

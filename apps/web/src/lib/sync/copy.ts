@@ -117,6 +117,8 @@ export function createCopy() {
     /** Whether the API has said that there is one, apart from what was done here. */
     isCopied: (entity: Entity, id: string) => tables.get(entity, id) !== undefined,
     textOf: (issueId: string) => texts.get(issueId),
+    /** Whether something changed here that the API has not answered yet. */
+    isSaving: () => layers.some(({ answer }) => answer === null),
     /** Whether something changed here that the API has made and the rows lack. */
     isWaiting: () => layers.some(({ answer }) => answer !== null),
     isBeingCreated: (issueId: string) => layers.some(({ creation, answer }) => creation?.id === issueId && !answer),

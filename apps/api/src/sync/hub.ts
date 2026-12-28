@@ -81,9 +81,7 @@ function dismiss(watcher: Watcher, message: Message) {
 }
 
 /** Reads what is new in a workspace and sends it. Also when nothing is, to look at the sessions. */
-async function pump(workspaceId: string) {
-  const room = rooms.get(workspaceId)
-  if (!room) return
+async function pump(workspaceId: string, room: Room) {
   room.isDue = false
   const watchers = [...room.watchers]
   if (watchers.length === 0) return
@@ -123,7 +121,7 @@ function pumpSoon(workspaceId: string) {
   // One that is waiting will read this change, too.
   if (!room || room.isDue) return
   room.isDue = true
-  queue(room, () => pump(workspaceId)).catch((error: unknown) => {
+  queue(room, () => pump(workspaceId, room)).catch((error: unknown) => {
     room.isDue = false
     console.error('Reading what changed in a workspace failed:', error)
   })

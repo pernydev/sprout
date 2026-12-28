@@ -24,7 +24,7 @@ function open({ kept = null as object | null, isVisible = true, isOnline = true 
   const on = {
     changes: (since: { version: number }): Answer => ({ from: since.version, to: since.version }),
     bootstrap: (): Answer => everything({ issue: [issue('1')] }),
-    loadAnew: (_schema: number) => false,
+    loadAnew: () => false,
   }
   const tab = { isVisible, isOnline }
   const streams: { send: (name: string, data?: unknown) => void; fail: () => void; isOpen: boolean }[] = []
@@ -54,7 +54,7 @@ function open({ kept = null as object | null, isVisible = true, isOnline = true 
     random: () => 1,
     isVisible: () => tab.isVisible,
     isOnline: () => tab.isOnline,
-    loadAnew: (schema: number) => (log.push(`load anew for ${schema}`), on.loadAnew(schema)),
+    loadAnew: () => (log.push('load anew'), on.loadAnew()),
     onLost: () => void lost++,
     onLeft: () => void left++,
     onApplied: () => {},
@@ -348,7 +348,7 @@ describe('starting over', () => {
     tab.on.loadAnew = () => true
     await tab.start()
     await tab.clock.pass(600 * SECOND)
-    assert.deepEqual([tab.done(), tab.titles()], [['changes 7', 'load anew for 2'], ['Saved']])
+    assert.deepEqual([tab.done(), tab.titles()], [['changes 7', 'load anew'], ['Saved']])
   })
 
   test('if that brought back the same page, it waits, says so, and never uses rows it does not know', async () => {

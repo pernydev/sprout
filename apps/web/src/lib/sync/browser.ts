@@ -36,15 +36,14 @@ const after: Outside['after'] = (ms, run) => {
   return () => window.clearTimeout(timer)
 }
 
-/**
- * Loads the page anew, once for each shape of rows. If that brings back the same page, it is still being updated,
- * or a cache holds on to the old one.
- */
-function loadAnew(schema: number) {
-  const key = 'sprout.sync.loaded-for'
+const LOAD_AGAIN_AFTER = 60_000
+
+/** Loads the page anew. If that brings back the same page, it is still being updated, so not again at once. */
+function loadAnew() {
+  const key = 'sprout.sync.loaded-anew'
   try {
-    if (window.sessionStorage.getItem(key) === String(schema)) return false
-    window.sessionStorage.setItem(key, String(schema))
+    if (Date.now() - Number(window.sessionStorage.getItem(key)) < LOAD_AGAIN_AFTER) return false
+    window.sessionStorage.setItem(key, String(Date.now()))
   } catch {
     return false
   }
@@ -131,6 +130,8 @@ export const sync = followSession({
 
 for (const name of ['online', 'offline']) window.addEventListener(name, sync.look)
 document.addEventListener('visibilitychange', sync.look)
+// It shows as if it were saved. The browser asks whether to leave all the same.
+window.addEventListener('beforeunload', (event) => sync.running()?.copy.isSaving() && event.preventDefault())
 // Back from the browser's history, where the page was kept as it was.
 window.addEventListener('pageshow', ({ persisted }) => persisted && sync.look())
 

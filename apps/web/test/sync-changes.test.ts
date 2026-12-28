@@ -377,22 +377,6 @@ describe('text, which is not in the copy', () => {
     assert.deepEqual([requests.length, copy.textOf('1')], [4, undefined])
   })
 
-  test('one’s own comment can be answered before it is saved, and the answer goes with it if it is refused', async () => {
-    const { changes, requests, outcome } = open({ issue: [issue('1')] })
-    const comment = (id: string, body: string) => ({ id, type: 'commented', actor: { id: 'ada', name: 'Ada' }, body, target: null, attachments: [], createdAt: '2026-01-20T00:00:00.000Z', replies: [] })
-    void changes.addComment('1', { body: 'First', files: [] })
-    void changes.addComment('1', { body: 'Answer', files: [], parentId: 'new1' })
-    await settle()
-    await requests[0].answer(wire('1', { activity: [comment('other', 'Hi'), comment('real', 'First')] }))
-    assert.equal(requests[1].body.parentId, 'real')
-    await requests[1].answer(wire('1'))
-
-    const [first, answer] = [outcome(changes.addComment('1', { body: 'No', files: [] })), outcome(changes.addComment('1', { body: 'Nor this', files: [], parentId: 'new3' }))]
-    await settle()
-    await requests[2].refuse()
-    assert.deepEqual([(await first)[0], (await answer)[0], requests.length], ['refused', 'refused', 3])
-  })
-
   test('is taken back with the change', async () => {
     const { copy, changes, requests, outcome } = open({ issue: [issue('1')] })
     const change = outcome(changes.addComment('1', { body: 'Hi', files: [] }))

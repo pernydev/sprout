@@ -25,7 +25,7 @@ export function withDetail(
     const replies = written.flatMap(({ parentId, event: reply }) => (parentId === event.id ? reply : []))
     return replies.length > 0 ? { ...event, replies: [...(event.replies ?? []), ...replies] } : event
   })
-  for (const { parentId, event } of written) if (parentId === undefined) activity.push({ ...event, type: 'commented', replies: [] })
+  for (const { parentId, event } of written) if (parentId === undefined) activity.push({ ...event, type: 'commented', replies: [], isUnsaved: true })
   return {
     ...issue,
     description: pending?.description ?? read?.description ?? '',

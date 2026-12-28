@@ -170,7 +170,7 @@ export function IssueActivity({
                 event={event}
                 isPublic={isPublic}
                 members={members}
-                onReply={onReply && ((body, files) => onReply(event.id, body, files))}
+                onReply={onReply && !event.isUnsaved ? (body, files) => onReply(event.id, body, files) : undefined}
               />
             </li>
           )

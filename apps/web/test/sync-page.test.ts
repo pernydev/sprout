@@ -115,10 +115,15 @@ test('a change goes out with whom the page shows, and the copy is asked for if i
   const detail = () => draw(() => hooks.useIssueDetail('ENG-1')).issue
   assert.equal(detail().description, 'Text')
 
+  /** Whether the browser asks before it leaves the page. */
+  const asks = () => !page.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  assert.equal(asks(), false)
   const change = draw(() => hooks.useUpdateIssue('ENG-1')).mutateAsync({ statusId: 'done', description: 'New' })
   await Promise.resolve()
+  assert.equal(asks(), true)
   assert.deepEqual([detail().status, detail().description], ['done', 'New'])
   assert.equal((await change).id, '1')
+  assert.equal(asks(), false)
   assert.deepEqual(asked, [{ path: 'PATCH /issues/1', viewer: 'ada.team', body: { statusId: 'done', description: 'New' } }])
   assert.equal(queryClient.getQueryData(issueQuery('ENG-1').queryKey).description, 'New')
   await new Promise((resolve) => setTimeout(resolve, 1700))

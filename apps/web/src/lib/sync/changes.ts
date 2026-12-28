@@ -295,15 +295,11 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
       const at = today()
       const path = `/issues/${segment(id)}`
       const attachments = files.map(({ name, size }) => ({ name, size }))
-      const commentId = newId()
       return changeIssue({
         about: [id],
-        // One of one's own can be answered before it has the id the API gives it.
-        needs: parentId ? [parentId] : [],
-        creates: commentId,
         shows: {
           effects: [patch('issue', id, (row) => updated(row, at))],
-          text: { issueId: id, comment: { id: commentId, body, attachments, parentId } },
+          text: { issueId: id, comment: { id: newId(), body, attachments, parentId } },
         },
         request: async () => {
           const attachmentIds: string[] = []
@@ -312,10 +308,7 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
             await uploadFile(data.uploadUrl, file)
             attachmentIds.push(data.id)
           }
-          const answer = await send<WireIssue>('POST', `${path}/comments`, { body, attachmentIds, parentId: parentId && copy.real(parentId) })
-          const made = parentId ? undefined : answer.data.activity?.findLast((event) => event.type === 'commented' && event.body === body)
-          if (made) copy.rename(commentId, made.id)
-          return answer
+          return send<WireIssue>('POST', `${path}/comments`, { body, attachmentIds, parentId })
         },
       })
     },

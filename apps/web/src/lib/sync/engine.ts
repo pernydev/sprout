@@ -45,8 +45,8 @@ export interface Outside {
   random: () => number
   isVisible: () => boolean
   isOnline: () => boolean
-  /** Loads a newer page for rows of this shape. Returns false if that was tried and did not help. */
-  loadAnew: (schema: number) => boolean
+  /** Loads a newer page. Returns false if that was tried a moment ago and did not help. */
+  loadAnew: () => boolean
   /** Someone else may be signed in, or nobody. */
   onLost: () => void
   /** This person is no longer in the workspace. */
@@ -137,7 +137,7 @@ export function createEngine(copy: Copy, saved: Saved, outside: Outside) {
   /** The page and the API do not understand each other's rows. */
   function mismatch(schema: number) {
     closeStream()
-    if (schema > SCHEMA && outside.loadAnew(schema)) {
+    if (schema > SCHEMA && outside.loadAnew()) {
       stop()
       return false
     }
