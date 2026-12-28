@@ -118,11 +118,13 @@ A token acts as its owner in the workspace it was created in. Requests made with
 
 ### Issues
 
+Wherever the API takes the key of an issue, such as `ENG-142`, it also takes its `id`. Only [public projects](#public-projects) take nothing but keys.
+
 | Method and path | Purpose |
 | --- | --- |
-| `GET /issues?teamId=&projectId=&parentKey=` | List issues, optionally for one team, one project or the sub-issues of one issue. Each has its `parent` (`key`, `title` and `status`, or null) and how many sub-issues it has (`subIssueCount`, `subIssueDoneCount`) |
-| `POST /issues` | Create an issue. With `parentKey` it becomes a [sub-issue](#sub-issues) |
-| `GET /issues/:key`, `PATCH /issues/:key`, `DELETE /issues/:key` | Read, change and delete one issue. Reading includes its linked pull requests and its `subIssues` (`key`, `title`, `status`, `statusName`, `priority` and `assignee`). Changing `parentKey` moves it under another issue, or under none with null. Moving an issue into a public project needs a browser session and `confirmPublic: true`. An entry of its `activity` that has an `agentRunId`, also a reply, was made by an agent for the `actor`, in that run. One with a `mergedPullRequest` came from merging that, and has no `actor` if Sprout does not know who did |
+| `GET /issues?teamId=&projectId=&parentKey=` | List issues, optionally for one team, one project or the sub-issues of one issue. Each has its `parent` (`id`, `key`, `title` and `status`, or null) and how many sub-issues it has (`subIssueCount`, `subIssueDoneCount`) |
+| `POST /issues` | Create an issue. With `parentKey` it becomes a [sub-issue](#sub-issues). It gets the `id` you send, if any, which has to be a new UUID. Sending the same one again, whatever else the request says, changes nothing and answers 200 instead of 201, with the issue as it is now. 409 `id_taken` if anything else has that id |
+| `GET /issues/:key`, `PATCH /issues/:key`, `DELETE /issues/:key` | Read, change and delete one issue. Reading includes its linked pull requests and its `subIssues` (`id`, `key`, `title`, `status`, `statusName`, `priority` and `assignee`). Changing `parentKey` moves it under another issue, or under none with null. Moving an issue into a public project needs a browser session and `confirmPublic: true`. An entry of its `activity` that has an `agentRunId`, also a reply, was made by an agent for the `actor`, in that run |
 | `POST /issues/:key/comments` | Add a comment, or a reply with `parentId`. `attachmentIds` names up to 20 files that were uploaded for it; `body` can then be empty |
 | `POST /issues/:key/attachments` | Start uploading a file for a comment on this issue: `name` and `size` in bytes, at most 25 MB. Answers with its `id` and an `uploadUrl` |
 | `PUT <uploadUrl>` | Send the file itself, with the content type `application/octet-stream`. If the address starts with `/api`, it needs the session or token like any other. Otherwise it is one in a bucket that works for five minutes, and must not get them. A file that no comment names within a day is removed |
@@ -142,7 +144,7 @@ To create or move an issue, send a `statusId`. With only a category as the `stat
 
 A sub-issue is an ordinary issue with a parent, which can be in another team of the same workspace. There is only one level. A `parentKey` is refused with 400 if:
 
-- no issue in the workspace has that key
+- no issue in the workspace has that key or id
 - it is the issue itself, or a sub-issue
 - the issue to be moved has sub-issues itself
 
@@ -171,9 +173,9 @@ See [Pull requests](pull-requests.md). Members can read those of the repositorie
 | `GET /repositories/:id/branches` | Its branches, as your own account sees them |
 | `GET /pull-requests?view=&state=&repositoryId=` | List them. `view` is `review`, `created` or `all`; `state` a list of `draft`, `open`, `merged` and `closed`, the first two unless given |
 | `GET /pull-requests/find?url=` | The one at an address of the host |
-| `GET /pull-requests/:id`, `POST /pull-requests/:id/sync` | What Sprout knows of one; read it again now. `closes` says of each of its `issues` whether merging it moves that to Done |
+| `GET /pull-requests/:id`, `POST /pull-requests/:id/sync` | What Sprout knows of one, with the `issues` it is about (`id`, `key`, `title`, `status`, and `closes`: whether merging it moves that to Done); read it again now |
 | `GET /pull-requests/:id/conversation`, `.../checks`, `.../files`, `.../files/contents?path=&sha=` | Live from the host, or as it was at most a minute ago. If the host says no, the answer is 404 `gone` or 502 `refused`; if it cannot be reached, 502 `provider_failed`. What people wrote is passed on as it is: treat it as untrusted. In a conversation, `agent` is set for a review that [an agent](agents-reviews.md) wrote, and `isByAgent` for its comments on lines |
-| `GET /pull-requests/account` | Whether you have connected an account at a code host: `{ hasAccount }` |
+| `GET /pull-requests/account` | Your accounts at code hosts: `{ hasAccount, accounts }`, each with its `integrationId` and `accountId` |
 | `PUT /pull-requests/:id/issues/:key`, `DELETE /pull-requests/:id/issues/:key` | Link and unlink an issue |
 | `PUT /pull-requests/:id/reviewed` | Mark a file as reviewed (session) |
 | `GET /pull-requests/:id/abilities`, `.../choices`, `PUT .../account` | What you may do there; reviewers and labels to choose from; which of your accounts to use (session) |

@@ -239,6 +239,13 @@
       "when": 1798489314967,
       "tag": "0033_close_on_merge",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798494884754,
+      "tag": "0034_sync",
+      "breakpoints": true
     }
   ]
 }

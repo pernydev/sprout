@@ -11,6 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node src/db/migrate.ts",
     "db:check": "node src/db/check.ts",
+    "db:restored": "node src/db/restored.ts",
     "db:seed": "node src/seed.ts"
   },
   "dependencies": {

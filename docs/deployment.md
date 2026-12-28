@@ -16,7 +16,9 @@ POSTGRES_PASSWORD=<choose one> docker compose -f compose.prod.yaml up --build -d
 
 If a proxy in front of Sprout terminates TLS, also set `PUBLIC_URL` to the address people open Sprout at, for example `PUBLIC_URL=https://sprout.example.com`. Apps connecting to the [MCP server](mcp.md) are sent there to sign in, and signing in to [GitHub, GitLab or Forgejo](integrations.md) needs it in every production setup.
 
-This serves Sprout on port 8080. Put a reverse proxy that terminates TLS in front of it.
+This serves Sprout on port 8080. Put a reverse proxy that terminates TLS in front of it. It should not buffer `/api/sync/stream`, which tells open pages what changed; nginx needs no setting for that.
+
+After restoring a backup of the database, run `docker compose -f compose.prod.yaml exec api node src/db/restored.ts` once, so that browsers read [their copy](sync.md#running-it) anew.
 
 ## Attachments
 

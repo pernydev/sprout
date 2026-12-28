@@ -33,6 +33,8 @@ process.env.SPROUT_ATTACHMENTS_DIR = attachmentsDir
 const { migrate } = await import('drizzle-orm/node-postgres/migrator')
 const { app } = await import('../app.ts')
 const { db, pool } = await import('../db/client.ts')
+const { stopStreams } = await import('../sync/hub.ts')
+const { compareCopies, follow } = await import('./replay.ts')
 
 await migrate(db, { migrationsFolder: fileURLToPath(new URL('../../drizzle', import.meta.url)) })
 // Every other table hangs off one of these, so this empties the database.
@@ -40,6 +42,7 @@ await pool.query('truncate users, workspaces, instance_settings, oidc_providers,
 
 /** Call from `after()` so the test process can exit. */
 export async function closeDatabase() {
+  await stopStreams()
   await pool.end()
   await rm(attachmentsDir, { recursive: true, force: true })
 }
@@ -55,6 +58,8 @@ export interface Response<T = any> {
 /** A signed-out browser. Cookies set by responses are sent on later requests. */
 export function createClient() {
   const cookies = new Map<string, string>()
+  /** The workspace whose copies are compared after each request. */
+  let workspaceId: string | null = null
   // Each test browser comes from its own address, so rate limits meant for one visitor
   // are not shared by every test in the file.
   const address = `198.51.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`
@@ -91,6 +96,12 @@ export function createClient() {
     }
     const text = await response.text()
     const isJson = response.headers.get('content-type')?.includes('json')
+    const session = isJson && response.ok && /^\/(auth\/(sign|session)|workspaces\/switch|invites\/accept|account$)/.test(path) ? JSON.parse(text) : null
+    if (session?.user && session.workspace) {
+      workspaceId = session.workspace.id as string
+      await follow({ userId: session.user.id, workspaceId, role: session.role })
+    }
+    if (workspaceId) await compareCopies(workspaceId, `${method} ${path}`)
     return {
       status: response.status,
       body: text && isJson ? JSON.parse(text) : text || null,
@@ -106,6 +117,8 @@ export function createClient() {
     delete: <T = any>(path: string) => request<T>('DELETE', path),
     /** For tests that need full control, e.g. to send a request as another site would. */
     request,
+    /** For requests whose answer does not end by itself. */
+    cookie: () => [...cookies].map(([name, value]) => `${name}=${value}`).join('; '),
   }
 }
 

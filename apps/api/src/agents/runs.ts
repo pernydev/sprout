@@ -29,7 +29,7 @@ import {
   workspaceMembers,
 } from '../db/schema.ts'
 import { ApiError, notFound } from '../http.ts'
-import { changeStatus, requireStatus } from '../issue-changes.ts'
+import { changeStatus, isIssue, requireStatus } from '../issue-changes.ts'
 import type { Run } from './claim.ts'
 import { claudeRevision } from './identity.ts'
 import { BEFORE_NOTE, promptFor } from './prompt.ts'
@@ -183,7 +183,7 @@ export function requireRunner(auth: Auth) {
 async function prepare(auth: Auth, { issueKey, note }: Wanted, shown?: RunAccounts) {
   requireSession(auth)
   if (!runnerInstalled()) throw new ApiError(404, 'agents_not_installed', 'Agents are not installed here.')
-  const [issue] = await db.select().from(issues).where(and(eq(issues.workspaceId, auth.workspace.id), eq(issues.key, issueKey)))
+  const [issue] = await db.select().from(issues).where(isIssue(auth.workspace.id, issueKey))
   if (!issue) throw notFound('Issue')
   const problem = await problemWith(db, { workspaceId: auth.workspace.id, userId: auth.user.id }, [])
   if (problem) throw refuse('agents_off', problem)
@@ -544,7 +544,7 @@ export async function showRun(auth: Auth, id: string) {
 /** For the issue's page: whether an agent can work on it, and the run that matters most now. */
 export async function showForIssue(auth: Auth, issueKey: string) {
   requireSession(auth)
-  const [issue] = await db.select({ id: issues.id }).from(issues).where(and(eq(issues.workspaceId, auth.workspace.id), eq(issues.key, issueKey)))
+  const [issue] = await db.select({ id: issues.id }).from(issues).where(isIssue(auth.workspace.id, issueKey))
   if (!issue) throw notFound('Issue')
   const [settings] = await db.select({ enabled: agentSettings.enabled }).from(agentSettings).where(eq(agentSettings.workspaceId, auth.workspace.id))
   if (!runnerInstalled() || !settings?.enabled) return { isOn: false, repositories: [], run: null }

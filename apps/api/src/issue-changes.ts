@@ -1,5 +1,6 @@
 /** Changes to an issue that people, agents and merged pull requests can make, with their timeline entry and news in inboxes. */
 import { and, asc, eq, sql } from 'drizzle-orm'
+import { z } from 'zod'
 import type { Transaction } from './connections/lock.ts'
 import { type Attachment, issueEvents, issueStatuses, issues } from './db/schema.ts'
 import { ApiError } from './http.ts'
@@ -16,6 +17,10 @@ export interface Author {
   /** Set if merging this pull request does it. */
   pullRequestId?: string
 }
+
+/** Matches the issue of a workspace that a client names, by its key or by its id. No key looks like an id. */
+export const isIssue = (workspaceId: string, keyOrId: string) =>
+  and(eq(issues.workspaceId, workspaceId), eq(z.uuid().safeParse(keyOrId).success ? issues.id : issues.key, keyOrId))
 
 type Issue = Pick<typeof issues.$inferSelect, 'id' | 'workspaceId' | 'assigneeId' | 'createdById'>
 
@@ -131,7 +136,7 @@ export async function requireParent(tx: Transaction, workspaceId: string, parent
   const [parent] = await tx
     .select({ id: issues.id, key: issues.key, parentId: issues.parentId })
     .from(issues)
-    .where(and(eq(issues.workspaceId, workspaceId), eq(issues.key, parentKey)))
+    .where(isIssue(workspaceId, parentKey))
   if (!parent) throw refuse('issue does not exist.')
   if (parent.id === child?.id) throw refuse('an issue cannot be its own parent.')
   if (parent.parentId) throw refuse(`${parent.key} is a sub-issue, and cannot have sub-issues itself.`)
@@ -151,7 +156,7 @@ export async function deleteIssue(tx: Transaction, workspaceId: string, key: str
   const [issue] = await tx
     .select({ id: issues.id, key: issues.key })
     .from(issues)
-    .where(and(eq(issues.workspaceId, workspaceId), eq(issues.key, key)))
+    .where(isIssue(workspaceId, key))
     // From here on nobody can comment, so no attachment is missed.
     .for('update')
   if (!issue) return null

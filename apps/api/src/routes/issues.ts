@@ -6,6 +6,7 @@ import { getMimeType } from 'hono/utils/mime'
 import { z } from 'zod'
 import { MAX_ATTACHMENT_BYTES, claimUploads, removeFiles, startUpload, storage } from '../attachments.ts'
 import type { AppEnv, Auth } from '../auth.ts'
+import type { Transaction } from '../connections/lock.ts'
 import { type Database, db } from '../db/client.ts'
 import {
   issueEvents,
@@ -21,7 +22,7 @@ import {
   workspaceMembers,
 } from '../db/schema.ts'
 import { ApiError, jsonBody, notFound } from '../http.ts'
-import { addComment, announceMentions, deleteIssue, lockHierarchy, requireParent, requireStatus } from '../issue-changes.ts'
+import { addComment, announceMentions, deleteIssue, isIssue, lockHierarchy, requireParent, requireStatus } from '../issue-changes.ts'
 import { notify } from '../notify.ts'
 import { pullRequestsOf } from '../pulls/links.ts'
 import { linkProjectToTeam } from './projects.ts'
@@ -36,6 +37,8 @@ const deadline = z.iso.date()
 const issueKey = z.string().trim().min(1).max(50)
 
 const createIssueBody = z.object({
+  /** Made by the client. Sending the same one twice creates one issue. */
+  id: uuid.toLowerCase().optional(),
   teamId: uuid,
   title,
   description: description.optional(),
@@ -111,6 +114,7 @@ const issueColumns = {
   assigneeName: users.name,
   projectId: issues.projectId,
   projectName: projects.name,
+  parentId: parents.id,
   parentKey: parents.key,
   parentTitle: parents.title,
   parentStatus: parents.status,
@@ -153,14 +157,17 @@ async function loadIssues(database: Database, where: SQL | undefined) {
     )
     .orderBy(labels.name)
 
-  return rows.map(({ assigneeId, assigneeName, projectId, projectName, parentKey, parentTitle, parentStatus, ...issue }) => ({
+  return rows.map(({ assigneeId, assigneeName, projectId, projectName, parentId, parentKey, parentTitle, parentStatus, ...issue }) => ({
     ...issue,
     assignee: assigneeId && assigneeName ? { id: assigneeId, name: assigneeName } : null,
     project: projectId && projectName ? { id: projectId, name: projectName } : null,
     labels: labelRows
       .filter((label) => label.issueId === issue.id)
       .map(({ id, name }) => ({ id, name })),
-    parent: parentKey && parentTitle && parentStatus ? { key: parentKey, title: parentTitle, status: parentStatus } : null,
+    parent:
+      parentId && parentKey && parentTitle && parentStatus
+        ? { id: parentId, key: parentKey, title: parentTitle, status: parentStatus }
+        : null,
     subIssueCount: progressOf.get(issue.id)?.total ?? 0,
     subIssueDoneCount: progressOf.get(issue.id)?.done ?? 0,
   }))
@@ -213,6 +220,7 @@ export async function loadActivity(database: Database, issueId: string, key: str
 async function loadSubIssues(database: Database, workspaceId: string, parentId: string) {
   const rows = await database
     .select({
+      id: issues.id,
       key: issues.key,
       title: issues.title,
       status: issues.status,
@@ -233,10 +241,7 @@ async function loadSubIssues(database: Database, workspaceId: string, parentId: 
 }
 
 async function loadIssueDetail(database: Database, auth: Auth, key: string) {
-  const [issue] = await loadIssues(
-    database,
-    and(eq(issues.workspaceId, auth.workspace.id), eq(issues.key, key)),
-  )
+  const [issue] = await loadIssues(database, isIssue(auth.workspace.id, key))
   if (!issue) throw notFound('Issue')
   return {
     ...issue,
@@ -249,11 +254,29 @@ async function loadIssueDetail(database: Database, auth: Auth, key: string) {
 // ---------------------------------------------------------------------------
 // Checks that ids sent by the client belong to the caller's workspace
 
-async function requireIssue(auth: Auth, key: string) {
+/**
+ * The issue this person has already created with an id, or null if the id is free. Refuses one that anything else has.
+ * Requests with the same id take turns here. Call it before taking any other lock, so that whoever waits holds
+ * nothing that the other one needs.
+ */
+async function findCreated(tx: Transaction, auth: Auth, id: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('sprout.issues.id'), hashtext(${id}))`)
+  const [issue] = await tx
+    .select({ key: issues.key, workspaceId: issues.workspaceId, createdById: issues.createdById })
+    .from(issues)
+    .where(eq(issues.id, id))
+  if (!issue) return null
+  if (issue.workspaceId !== auth.workspace.id || issue.createdById !== auth.user.id) {
+    throw new ApiError(409, 'id_taken', 'This id is already in use. Send a new one.')
+  }
+  return issue
+}
+
+async function requireIssue(auth: Auth, keyOrId: string) {
   const [issue] = await db
     .select({ id: issues.id, workspaceId: issues.workspaceId, assigneeId: issues.assigneeId, createdById: issues.createdById })
     .from(issues)
-    .where(and(eq(issues.workspaceId, auth.workspace.id), eq(issues.key, key)))
+    .where(isIssue(auth.workspace.id, keyOrId))
   if (!issue) throw notFound('Issue')
   return issue
 }
@@ -324,7 +347,7 @@ export const issueRoutes = new Hono<AppEnv>()
       const [parent] = await db
         .select({ id: issues.id })
         .from(issues)
-        .where(and(eq(issues.workspaceId, c.var.auth.workspace.id), eq(issues.key, parentKey)))
+        .where(isIssue(c.var.auth.workspace.id, parentKey))
       if (!parent) throw new ApiError(400, 'invalid_request', 'parentKey: issue does not exist.')
       parentId = parent.id
     }
@@ -346,7 +369,10 @@ export const issueRoutes = new Hono<AppEnv>()
     const auth = c.var.auth
     const input = c.req.valid('json')
 
-    const key = await db.transaction(async (tx) => {
+    const { key, isNew } = await db.transaction(async (tx) => {
+      const earlier = input.id ? await findCreated(tx, auth, input.id) : null
+      if (earlier) return { key: earlier.key, isNew: false }
+
       if (input.parentKey) await lockHierarchy(tx, auth.workspace.id)
       const parent = input.parentKey ? await requireParent(tx, auth.workspace.id, input.parentKey, null) : null
 
@@ -373,6 +399,7 @@ export const issueRoutes = new Hono<AppEnv>()
       const [issue] = await tx
         .insert(issues)
         .values({
+          id: input.id,
           workspaceId: auth.workspace.id,
           teamId: input.teamId,
           key: `${team.key}-${team.next - 1}`,
@@ -415,10 +442,10 @@ export const issueRoutes = new Hono<AppEnv>()
         })
       }
       await announceMentions(tx, issue, { description: issue.description, assigneeId: assignee?.id }, auth.user.id)
-      return issue.key
+      return { key: issue.key, isNew: true }
     })
 
-    return c.json(await loadIssueDetail(db, auth, key), 201)
+    return c.json(await loadIssueDetail(db, auth, key), isNew ? 201 : 200)
   })
 
   .patch('/:key', jsonBody(updateIssueBody), async (c) => {
@@ -447,7 +474,7 @@ export const issueRoutes = new Hono<AppEnv>()
           parentId: issues.parentId,
         })
         .from(issues)
-        .where(and(eq(issues.workspaceId, auth.workspace.id), eq(issues.key, key)))
+        .where(isIssue(auth.workspace.id, key))
         .for('update')
       if (!current) throw notFound('Issue')
 

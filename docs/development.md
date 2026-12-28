@@ -43,7 +43,7 @@ docker compose exec api pnpm test
 
 Those for attachments use a temporary folder. With `SPROUT_S3_URL` and [the settings beside it](deployment.md#attachments) they use that bucket instead.
 
-The web app only has a few tests, in `apps/web/test`, for the order and address of issue lists, for what happens when a code host refuses something, for when an old answer arrives after a change to an agent account, and for the log of an agent's run. The [CI workflow](../.github/workflows/ci.yaml) runs the typecheck, lint and all three sets of tests on every pull request.
+The API tests also check [sync](sync.md): after each request, the copy that a web app would have by then is compared with a new one. The web app only has a few tests, in `apps/web/test`, for sync, for the order and address of issue lists, for what happens when a code host refuses something, for when an old answer arrives after a change to an agent account, and for the log of an agent's run. The [CI workflow](../.github/workflows/ci.yaml) runs the typecheck, lint and all three sets of tests on every pull request.
 
 Some runner tests start real containers, with stand-ins for Claude Code and the code host. Those in `claude.test.ts` and `stages.test.ts` install the real Claude Code and give it dummy credentials and a stand-in for Anthropic's API. The latter also fetch from a server of their own and push to it, with real git. They all need Docker Engine 28 or newer, take a few minutes and remove what they started. Without Docker they are skipped, except in CI, where they fail.
 

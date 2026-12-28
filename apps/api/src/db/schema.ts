@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
+  bigint,
   boolean,
   type AnyPgColumn,
   check,
@@ -612,6 +613,8 @@ export const notifications = pgTable(
   },
   (table) => [
     index().on(table.userId, table.createdAt),
+    index().on(table.eventId),
+    index().on(table.agentRunId),
     check(
       'notifications_subject_check',
       sql`case when ${table.pullRequestEventId} is null and ${table.agentRunId} is null
@@ -1190,4 +1193,38 @@ export const agentRunEvents = pgTable(
   },
   // By time, to delete old entries.
   (table) => [primaryKey({ columns: [table.runId, table.sequence] }), index().on(table.createdAt)],
+)
+
+// ---------------------------------------------------------------------------
+// What changed, for the copies of a workspace that web apps keep. Triggers write both tables: see docs/sync.md.
+
+export const syncHeads = pgTable('sync_heads', {
+  workspaceId: uuid()
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  /** Raised once by every transaction that changes something synced, right before it commits. */
+  version: bigint({ mode: 'number' }).notNull().default(0),
+  /** The highest version of a deleted item that is no longer in `syncChanges`. */
+  prunedTo: bigint({ mode: 'number' }).notNull().default(0),
+  /** Another one after a backup was restored, because versions then start again from an earlier one. */
+  epoch: uuid().notNull().defaultRandom(),
+})
+
+/** One row for each item that ever changed, which says when it last did and holds nothing of it. */
+export const syncChanges = pgTable(
+  'sync_changes',
+  {
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    /** The kind of item, such as `issue`. See `sync/entities.ts`. */
+    entity: text().notNull(),
+    entityId: uuid().notNull(),
+    /** Set if only this person may hear of it. */
+    userId: uuid().references(() => users.id, { onDelete: 'cascade' }),
+    version: bigint({ mode: 'number' }).notNull(),
+    deleted: boolean().notNull(),
+    changedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.entity, table.entityId] }), index().on(table.workspaceId, table.version)],
 )

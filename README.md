@@ -89,6 +89,7 @@ Serve Sprout over HTTPS: sign-in does not work over plain HTTP anywhere except l
 | [Agents on Kubernetes](docs/agents-kubernetes.md) | Adding agents to that, off by default |
 | [Reviews by agents](docs/agents-reviews.md) | What an agent that reviews a pull request does, and what it cannot |
 | [API](docs/api.md) | Endpoint reference |
+| [Sync](docs/sync.md) | How the web app keeps a copy of the workspace, and hears of changes |
 | [Admin settings](docs/admin.md) | Administrators, sign-in rules and single sign-on (OpenID Connect) |
 | [Integrations](docs/integrations.md) | Connecting GitHub, GitLab and Forgejo |
 | [Pull requests](docs/pull-requests.md) | Reading, reviewing and merging them from Sprout |

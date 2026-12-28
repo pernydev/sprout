@@ -251,11 +251,12 @@ describe('sub-issues', () => {
       const { status, body } = await readPublic(path)
       assert.equal(status, 200)
       const text = JSON.stringify(body)
-      for (const hidden of ['SEC-', 'Hidden', 'Former', 'parent_', 'parentId', 'parentKey', 'subIssue']) {
+      for (const hidden of ['SEC-', 'Hidden', 'Former', 'parent_', 'parentId', 'parentKey', 'subIssue', parent.id, below.id]) {
         assert.ok(!text.includes(hidden), `${hidden} in ${text}`)
       }
     }
     for (const { key } of [parent, below]) assert.equal((await readPublic(`${shared}/issues/${key}`)).status, 404)
+    assert.equal((await readPublic(`${shared}/issues/${child.id}`)).status, 404, 'only keys count here')
     // The workspace still sees all of it.
     assert.equal((await owner.get(`/issues/${child.key}`)).body.parent.key, parent.key)
   })
