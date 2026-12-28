@@ -291,6 +291,19 @@ describe('a new issue', () => {
     assert.equal(requests[3].body.id, 'new3')
   })
 
+  test('that was created although nobody heard so can be changed once the copy has it', async () => {
+    const { copy, changes, requests, outcome, show } = open()
+    const created = outcome(changes.createIssue({ id: 'x', teamId: 'eng', title: 'Lost' }))
+    await settle()
+    await requests[0].refuse(new ConnectionError('No answer.'))
+    assert.equal((await created)[0], 'refused')
+    assert.equal((await outcome(changes.updateIssue('x', { statusId: 'done' })))[0], 'refused')
+    copy.apply({ from: 10, to: 11, rows: { issue: [issue('x')] } })
+    void changes.updateIssue('x', { statusId: 'done' })
+    await settle()
+    assert.deepEqual([requests[1].path, show('x', 'status')], ['PATCH /issues/x', ['done']])
+  })
+
   test('has a project and a label that are on their way themselves', async () => {
     const { copy, changes, requests, show, views } = open()
     void changes.createLabel('Bug')
@@ -364,6 +377,22 @@ describe('text, which is not in the copy', () => {
     assert.deepEqual([requests.length, copy.textOf('1')], [4, undefined])
   })
 
+  test('one’s own comment can be answered before it is saved, and the answer goes with it if it is refused', async () => {
+    const { changes, requests, outcome } = open({ issue: [issue('1')] })
+    const comment = (id: string, body: string) => ({ id, type: 'commented', actor: { id: 'ada', name: 'Ada' }, body, target: null, attachments: [], createdAt: '2026-01-20T00:00:00.000Z', replies: [] })
+    void changes.addComment('1', { body: 'First', files: [] })
+    void changes.addComment('1', { body: 'Answer', files: [], parentId: 'new1' })
+    await settle()
+    await requests[0].answer(wire('1', { activity: [comment('other', 'Hi'), comment('real', 'First')] }))
+    assert.equal(requests[1].body.parentId, 'real')
+    await requests[1].answer(wire('1'))
+
+    const [first, answer] = [outcome(changes.addComment('1', { body: 'No', files: [] })), outcome(changes.addComment('1', { body: 'Nor this', files: [], parentId: 'new3' }))]
+    await settle()
+    await requests[2].refuse()
+    assert.deepEqual([(await first)[0], (await answer)[0], requests.length], ['refused', 'refused', 3])
+  })
+
   test('is taken back with the change', async () => {
     const { copy, changes, requests, outcome } = open({ issue: [issue('1')] })
     const change = outcome(changes.addComment('1', { body: 'Hi', files: [] }))
@@ -374,6 +403,24 @@ describe('text, which is not in the copy', () => {
 })
 
 describe('other changes', () => {
+  test('a parent the copy does not have goes by its id, as its key may be a guess', async () => {
+    const { changes, requests } = open({ issue: [issue('1')] })
+    void changes.updateIssue('1', { parent: { id: 'elsewhere', key: 'ENG-9', title: '', status: 'todo' } })
+    await settle()
+    assert.deepEqual(requests[0].body, { parentKey: 'elsewhere' })
+  })
+
+  test('someone who is removed is gone at once', async () => {
+    const { views, changes, requests, outcome } = open({ member: [member('ada'), member('ben')] })
+    const removed = outcome(changes.removeMember('ben'))
+    assert.deepEqual(views.members().map(({ id }: any) => id), ['ada'])
+    await settle()
+    assert.equal(requests[0].path, 'DELETE /members/ben')
+    await requests[0].refuse()
+    assert.equal((await removed)[0], 'refused')
+    assert.equal(views.members().length, 2)
+  })
+
   test('a project: its fields, and whether it is public', async () => {
     const { changes, requests, views, outcome } = open({ project: [project('p')] })
     void changes.updateProject('p', { name: 'New', lead: { id: 'ada', name: 'Ada' }, teamIds: ['eng'] })

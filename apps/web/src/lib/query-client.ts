@@ -40,5 +40,7 @@ export const queryClient = new QueryClient({
       retry: (failureCount, error) =>
         failureCount < 1 && !(error instanceof Error && 'status' in error),
     },
+    // Without a connection it fails at once. It would otherwise wait, and merge or delete something much later.
+    mutations: { networkMode: 'always' },
   },
 })

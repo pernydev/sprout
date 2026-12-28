@@ -1,5 +1,4 @@
 import { ArrowDown01Icon, Folder01Icon, Globe02Icon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { MentionMenu } from '@/components/markdown/mention-menu'
@@ -13,13 +12,19 @@ import { MenuCreateField, MultiMenu, NONE } from '@/components/ui/option-menu'
 import { Select } from '@/components/ui/select/select'
 import selectStyles from '@/components/ui/select/select.module.css'
 import { Textarea } from '@/components/ui/textarea/textarea'
-import type { Project } from '@/lib/api/client'
-import { labelsQuery, membersQuery, projectsQuery, statusesQuery, teamsQuery, useCreateIssue, useCreateLabel } from '@/lib/api/queries'
+import { type Project, messageOf } from '@/lib/api/client'
+import { useViewer } from '@/lib/session'
+import { newIssueId, useCreateIssue, useCreateLabel, useLabels, useMembers, useProjects, useStatuses, useSyncStatus, useTeams, useUpdateListedIssue } from '@/lib/sync'
+import { showFailure } from '@/lib/toasts'
 import type { Issue, IssuePriority, Named } from '@/lib/types'
 import { PRIORITY_LABEL, PRIORITY_ORDER, PriorityGlyph } from './issue-meta'
 import { statusOptions } from './issue-pickers'
+import { type NewDraft, type RefusedIssue, changesTo, newIssues } from './new-issues'
 
-/** The "New issue" dialog. Opens the new issue once it is created, unless it is a sub-issue. */
+/**
+ * The "New issue" dialog. Opens the new issue at once, unless it is a sub-issue. If that is refused later,
+ * `RefusedIssueDialog` brings back what was typed.
+ */
 export function CreateIssueDialog({
   open,
   onOpenChange,
@@ -27,6 +32,7 @@ export function CreateIssueDialog({
   initialTeamId,
   project,
   parent,
+  refused,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -37,6 +43,8 @@ export function CreateIssueDialog({
   project?: Project
   /** Makes it a sub-issue of this one, starting in the same team and project. */
   parent?: Issue
+  /** Starts with this one again, and says why it was refused. */
+  refused?: RefusedIssue
 }) {
   const purpose = parent
     ? `Part of ${parent.key}: ${parent.title}`
@@ -53,10 +61,12 @@ export function CreateIssueDialog({
         {/* Mounted only while open, so every opening starts from fresh state. */}
         {open && (
           <CreateIssueForm
+            key={refused?.draft.id}
             initialTeamId={initialTeamId}
             initialStatusId={statusId}
             project={project}
             parent={parent}
+            refused={refused}
             onDone={() => onOpenChange(false)}
           />
         )}
@@ -82,39 +92,45 @@ function CreateIssueForm({
   initialTeamId,
   project,
   parent,
+  refused,
   onDone,
 }: {
   initialTeamId?: string
   initialStatusId?: string
   project?: Project
   parent?: Issue
+  refused?: RefusedIssue
   onDone: () => void
 }) {
   const createIssue = useCreateIssue()
+  const updateIssue = useUpdateListedIssue({ isSilent: true })
   const navigate = useNavigate()
+  const viewer = useViewer()
   const labelsId = useId()
-  const allTeams = useQuery(teamsQuery)
-  const teams = (allTeams.data ?? []).filter((team) => team.joined || team.id === initialTeamId)
-  const hasNoTeam = allTeams.data !== undefined && teams.length === 0
-  const teamsFailed = allTeams.isError && !allTeams.data
-  const members = useQuery(membersQuery).data ?? []
-  const loadedProjects = useQuery(projectsQuery).data
-  const knownProjects = loadedProjects ?? []
-  // The parent's project is offered even before the list has loaded.
-  const projects: (Named & { publicSince?: string | null })[] =
-    parent?.project && !knownProjects.some(({ id }) => id === parent.project?.id) ? [parent.project, ...knownProjects] : knownProjects
-  const knownLabels = useQuery(labelsQuery).data ?? []
-  const statuses = useQuery(statusesQuery).data ?? []
+  const allTeams = useTeams()
+  const { state, retry } = useSyncStatus()
+  const teams = (allTeams ?? []).filter((team) => team.joined || team.id === initialTeamId)
+  const hasNoTeam = allTeams !== undefined && teams.length === 0
+  const teamsFailed = !allTeams && state === 'failed'
+  const members = useMembers() ?? []
+  const projects = useProjects() ?? []
+  const allLabels = useLabels() ?? []
+  const statuses = useStatuses() ?? []
 
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
+  const written = refused?.draft
+  // Always the same, so that sending it again never makes a second one.
+  const [id] = useState(() => written?.id ?? newIssueId())
+  const [error, setError] = useState(refused?.error ?? null)
+  const isSending = useRef(false)
+  const [title, setTitle] = useState(written?.title ?? '')
+  const [description, setDescription] = useState(written?.description ?? '')
   const descriptionField = useRef<HTMLTextAreaElement>(null)
-  const [pickedTeam, setPickedTeam] = useState<string>()
-  const [pickedStatusId, setPickedStatusId] = useState(initialStatusId)
-  const [priority, setPriority] = useState<IssuePriority>('none')
-  const [assigneeId, setAssigneeId] = useState(NONE)
-  const [projectId, setProjectId] = useState(parent?.project?.id ?? NONE)
-  const [labels, setLabels] = useState<Named[]>([])
+  const [pickedTeam, setPickedTeam] = useState(written?.teamId)
+  const [pickedStatusId, setPickedStatusId] = useState(written?.statusId ?? initialStatusId)
+  const [priority, setPriority] = useState<IssuePriority>(written?.priority ?? 'none')
+  const [assigneeId, setAssigneeId] = useState(written?.assignee?.id ?? NONE)
+  const [projectId, setProjectId] = useState((written ? written.project : parent?.project)?.id ?? NONE)
+  const [labelIds, setLabelIds] = useState(written?.labels?.map((label) => label.id) ?? [])
 
   const statusId = pickedStatusId ?? statuses.find((status) => status.category === 'todo')?.id
   // Unless one was picked: the page's team, else one of the project's own, else the first the user is in.
@@ -123,43 +139,53 @@ function CreateIssueForm({
   const parentTeam = teams.find((team) => team.id === parent?.teamId)
   const teamId = pickedTeam ?? initialTeamId ?? parentTeam?.id ?? projectTeam?.id ?? teams[0]?.id
   const chosenProject = project ?? projects.find((candidate) => candidate.id === projectId)
+  const labels = allLabels.filter((label) => labelIds.includes(label.id))
   const trimmed = title.trim()
-  // Until the list has loaded, nobody can be told whether the parent's project is public.
-  const isProjectKnown = !chosenProject || project !== undefined || loadedProjects !== undefined
-  const canSubmit = trimmed !== '' && teamId !== undefined && isProjectKnown && !createIssue.isPending
-  // Labels just created are shown before the label list refetches.
-  const allLabels = [...knownLabels, ...labels.filter((label) => !knownLabels.some((known) => known.id === label.id))]
+  const canSubmit = trimmed !== '' && teamId !== undefined
 
-  function submit(event?: FormEvent) {
+  async function create(draft: NewDraft) {
+    const issue = await createIssue.mutateAsync(draft)
+    // The first attempt can have been saved without an answer. Then this one changed nothing.
+    const patch = refused && changesTo(issue, draft)
+    if (patch) {
+      updateIssue
+        .mutateAsync({ id, patch })
+        .catch((refusal) => showFailure(`${issue.key} was created, but not with your last changes. ${messageOf(refusal, 'Try again.')}`))
+    }
+  }
+
+  async function submit(event?: FormEvent) {
     event?.preventDefault()
-    if (!canSubmit) return
+    if (!canSubmit || isSending.current) return
+    isSending.current = true
     const assignee = members.find((member) => member.id === assigneeId)
-    createIssue.mutate(
-      {
-        teamId,
-        title: trimmed,
-        description,
-        statusId,
-        priority,
-        assignee: assignee ? { id: assignee.id, name: assignee.name } : null,
-        project: chosenProject ? { id: chosenProject.id, name: chosenProject.name } : null,
-        labels,
-        parent: parent && { key: parent.key, title: parent.title, status: parent.status },
-      },
-      {
-        onSuccess: (issue) => {
-          onDone()
-          if (!parent) void navigate({ to: '/issues/$issueKey', params: { issueKey: issue.key } })
-        },
-      },
-    )
+    const draft: NewDraft = {
+      id,
+      teamId,
+      title: trimmed,
+      description,
+      statusId,
+      priority,
+      assignee: assignee ? { id: assignee.id, name: assignee.name } : null,
+      project: chosenProject ? { id: chosenProject.id, name: chosenProject.name } : null,
+      labels,
+      parent: parent && { id: parent.id, key: parent.key, title: parent.title, status: parent.status },
+    }
+    const refusal = await newIssues.send({ draft, project, viewer }, create)
+    isSending.current = false
+    if (refusal) {
+      setError(refusal)
+      return
+    }
+    onDone()
+    if (!parent) void navigate({ to: '/issues/$issueKey', params: { issueKey: id } })
   }
 
   /** Ctrl or Cmd with Enter creates the issue from anywhere in the form. */
   function submitOnModEnter(event: KeyboardEvent) {
     if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return
     event.preventDefault()
-    submit()
+    void submit()
   }
 
   const labelSummary = labels.length === 0 ? 'No labels' : labels.map((label) => label.name).join(', ')
@@ -170,10 +196,10 @@ function CreateIssueForm({
       <MultiMenu
         label="Labels"
         options={allLabels.map((label) => ({ value: label.id, label: label.name }))}
-        value={labels.map((label) => label.id)}
-        onChange={(ids) => setLabels(allLabels.filter((label) => ids.includes(label.id)))}
+        value={labelIds}
+        onChange={setLabelIds}
         empty="No labels yet"
-        footer={<NewLabelField onCreated={(label) => setLabels((current) => [...current, label])} />}
+        footer={<NewLabelField onCreated={(label) => setLabelIds((current) => [...current, label.id])} />}
         trigger={
           <button type="button" id={labelsId} className={selectStyles.trigger}>
             <span className={styles.labelsValue} data-placeholder={labels.length === 0 || undefined}>
@@ -196,7 +222,7 @@ function CreateIssueForm({
         value={title}
         onChange={(event) => {
           setTitle(event.target.value)
-          createIssue.reset()
+          setError(null)
         }}
       />
       <Textarea
@@ -275,7 +301,7 @@ function CreateIssueForm({
             ? 'An issue belongs to a team, and you are not in one yet. Join or create one from the sidebar first.'
             : 'Your teams could not be loaded.'}{' '}
           {teamsFailed && (
-            <button type="button" onClick={() => void allTeams.refetch()}>
+            <button type="button" onClick={retry}>
               Try again
             </button>
           )}
@@ -285,15 +311,15 @@ function CreateIssueForm({
         <p className={styles.note}>{chosenProject.name} is public, so anyone on the internet will be able to read this issue.</p>
       )}
       <div className={styles.footer}>
-        {createIssue.isError && (
+        {error && (
           <p role="alert" className={styles.error}>
-            The issue could not be created. Try again.
+            The issue could not be created. {messageOf(error, 'Try again.')}
           </p>
         )}
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" data-primary="" disabled={!canSubmit} loading={createIssue.isPending}>
+        <Button type="submit" size="sm" data-primary="" disabled={!canSubmit}>
           Create issue
         </Button>
       </div>

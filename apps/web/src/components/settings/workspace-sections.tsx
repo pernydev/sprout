@@ -5,14 +5,9 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorState } from '@/components/ui/error-state'
 import { SkeletonBlock } from '@/components/ui/skeleton-block'
 import { type CreatedInvite, type Member, messageOf } from '@/lib/api/client'
-import {
-  invitesQuery,
-  membersQuery,
-  useCreateInvite,
-  useRemoveMember,
-  useRevokeInvite,
-} from '@/lib/api/queries'
+import { invitesQuery, useCreateInvite, useRevokeInvite } from '@/lib/api/queries'
 import { useSession } from '@/lib/session'
+import { useMembers, useRemoveMember, useSyncStatus } from '@/lib/sync'
 import { CopyField } from './copy-field'
 import { PersonAvatar } from './person-avatar'
 import { SettingsButton } from './settings-button'
@@ -41,22 +36,23 @@ export function MemberRow({ member, children }: { member: Member; children?: Rea
 
 export function Members() {
   const isOwner = useSession()?.role === 'owner'
-  const members = useQuery(membersQuery)
+  const members = useMembers()
+  const { state, retry } = useSyncStatus()
   const removeMember = useRemoveMember()
   const [removing, setRemoving] = useState<Member | null>(null)
 
   return (
     <Section title="Members" description="Everyone who can see and work on this workspace.">
-      {members.isPending ? (
+      {!members && state !== 'failed' ? (
         <div className="flex flex-col gap-2">
           <SkeletonBlock label="Loading members" className="h-12" />
           <SkeletonBlock label="Loading members" className="h-12" />
         </div>
-      ) : members.isError ? (
-        <ErrorState title="Members could not be loaded" onRetry={() => members.refetch()} />
+      ) : !members ? (
+        <ErrorState title="Members could not be loaded" onRetry={retry} />
       ) : (
         <ul className="rounded-lg border">
-          {members.data.map((member) => (
+          {members.map((member) => (
             <MemberRow key={member.id} member={member}>
               <span className="text-xs text-muted-foreground">
                 {member.role === 'owner' ? 'Owner' : 'Member'}

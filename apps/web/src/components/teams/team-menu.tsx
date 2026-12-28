@@ -3,7 +3,7 @@ import { HeaderMenuButton } from '@/components/page/detail-page'
 import { ActionItem, ActionMenu } from '@/components/ui/action-menu'
 import { Icon } from '@/components/ui/lib/icons'
 import type { Team } from '@/lib/api/client'
-import { useJoinTeam, useLeaveTeam } from '@/lib/api/queries'
+import { useJoinTeam, useLeaveTeam } from '@/lib/sync'
 
 /** Leaves the team, or joins it. Leaving is not confirmed first, because joining again undoes it. */
 export function TeamMenu({ team }: { team: Team }) {

@@ -17,7 +17,7 @@ import { Icon } from '@/components/ui/lib/icons'
 import type { Member } from '@/lib/api/client'
 import type { ActivityEvent, ActivityType, WorkspaceStatus } from '@/lib/types'
 import { AttachmentList } from './attachments'
-import { CommentComposer } from './comment-composer'
+import { CommentComposer, type Written } from './comment-composer'
 import styles from './issue-activity.module.css'
 import { StatusGlyph, categoryOf } from './issue-meta'
 
@@ -36,10 +36,10 @@ const EVENT: Record<ActivityType, { icon: typeof UserIcon; describe: (event: Act
   commented: { icon: Comment01Icon, describe: () => 'commented' },
 }
 
-type Written = Pick<ActivityEvent, 'actor' | 'isAgent' | 'agentRunId'>
+type Author = Pick<ActivityEvent, 'actor' | 'isAgent' | 'agentRunId'>
 
 /** An agent has a sign of its own, so that nobody takes it for the person it works for. */
-function Face({ by, className }: { by: Written; className: string }) {
+function Face({ by, className }: { by: Author; className: string }) {
   if (!by.isAgent) return <Avatar name={by.actor} size="sm" className={className} />
   return (
     <span className={`${styles.agentFace} ${className}`} aria-hidden="true">
@@ -49,7 +49,7 @@ function Face({ by, className }: { by: Written; className: string }) {
 }
 
 /** For an agent, this leads to its run if that is known. */
-function Actor({ by }: { by: Written }) {
+function Actor({ by }: { by: Author }) {
   if (!by.agentRunId) return <span className={styles.actor}>{by.actor}</span>
   return (
     <Link to="/runs/$runId" params={{ runId: by.agentRunId }} className={`${styles.actor} ${styles.agentLink}`} title="Open its run">
@@ -70,6 +70,8 @@ function Comment({
   onReply?: (body: string, files: File[]) => Promise<unknown>
 }) {
   const [replying, setReplying] = useState(false)
+  /** A reply that was refused. */
+  const [unsent, setUnsent] = useState<Written>()
   const replies = event.replies ?? []
 
   return (
@@ -108,10 +110,18 @@ function Comment({
               members={members}
               placeholder={`Reply to ${event.actor}`}
               submitLabel="Reply"
-              onCancel={() => setReplying(false)}
-              onSubmit={async (body, files) => {
-                await onReply(body, files)
+              initial={unsent}
+              onCancel={() => {
                 setReplying(false)
+                setUnsent(undefined)
+              }}
+              onSubmit={(body, files) => {
+                setReplying(false)
+                setUnsent(undefined)
+                return onReply(body, files).catch(() => {
+                  setUnsent({ body, files })
+                  setReplying(true)
+                })
               }}
             />
           ) : (

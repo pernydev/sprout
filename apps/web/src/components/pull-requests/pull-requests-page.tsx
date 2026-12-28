@@ -20,13 +20,15 @@ import { MultiMenu } from '@/components/ui/option-menu'
 import { SearchField } from '@/components/ui/search-field/search-field'
 import SegmentedControl from '@/components/ui/segmented-control/segmented-control'
 import { useSearchShortcut } from '@/hooks/use-search-shortcut'
-import { type PullView, hostAccountQuery, pullApi, pullRequestsQuery, shownRepositoriesQuery } from '@/lib/api/pull-requests'
+import { type PullView, hostAccountQuery, pullApi } from '@/lib/api/pull-requests'
 import { useSession } from '@/lib/session'
+import { usePullRequests, useRepositories, useSyncStatus } from '@/lib/sync'
 import type { PullRequestState } from '@/lib/types'
 import { OpenPullDialog } from './open-pull-dialog'
 import { PULL_STATES, PULL_STATE_LABEL, PullStateIcon } from './pull-meta'
 import { PullList, PullListLoading } from './pull-list'
 import styles from './pull-requests-page.module.css'
+import { findByAddress, isAddress, narrow } from './pull-search'
 
 const VIEWS: { value: PullView; label: string }[] = [
   { value: 'review', label: 'To review' },
@@ -34,13 +36,15 @@ const VIEWS: { value: PullView; label: string }[] = [
   { value: 'all', label: 'All' },
 ]
 const OPEN: PullRequestState[] = ['draft', 'open']
-const isAddress = (text: string) => /^https?:\/\/\S+$/.test(text.trim())
+/** More rows than this would slow the page down. */
+const LISTED = 300
 
 /** Pull requests of every repository the workspace shows. */
 export function PullRequestsPage({ view, onView }: { view: PullView | undefined; onView: (view: PullView) => void }) {
   const navigate = useNavigate()
   const isOwner = useSession()?.role === 'owner'
-  const repositories = useQuery(shownRepositoriesQuery)
+  const sync = useSyncStatus()
+  const repositories = useRepositories()
   const [states, setStates] = useState<PullRequestState[]>(OPEN)
   const [repositoryIds, setRepositoryIds] = useState<string[]>([])
   const [labels, setLabels] = useState<string[]>([])
@@ -49,34 +53,29 @@ export function PullRequestsPage({ view, onView }: { view: PullView | undefined;
   const searchRef = useRef<HTMLInputElement>(null)
   useSearchShortcut(searchRef)
 
-  // Two of the views only mean something with an account. Most people have one, so theirs is asked for without waiting to hear.
-  const account = useQuery(hostAccountQuery)
-  const hasAccount = account.data?.hasAccount ?? false
-  const shownView = account.data?.hasAccount === false ? 'all' : (view ?? 'review')
-  const pulls = useQuery(pullRequestsQuery(shownView, states.length ? states : PULL_STATES))
+  // Two of the views only mean something with an account.
+  const hasAccount = useQuery(hostAccountQuery).data?.hasAccount
+  const shownView = hasAccount === false ? 'all' : (view ?? 'review')
+  const pulls = usePullRequests({ view: shownView, states: states.length ? states : PULL_STATES })
 
   // A pasted address opens its pull request, whatever the filters say.
   const address = isAddress(search) ? search.trim() : null
+  const known = usePullRequests({ view: 'all', states: PULL_STATES }).pullRequests
+  const knownId = address && known ? findByAddress(known, address)?.id : undefined
   const byAddress = useQuery({
     queryKey: ['pull-requests', 'find', address],
     queryFn: () => pullApi.find(address!),
-    enabled: address !== null,
+    enabled: address !== null && known !== undefined && knownId === undefined,
     retry: false,
   })
-  const foundId = address ? byAddress.data?.id : undefined
+  const foundId = knownId ?? (address ? byAddress.data?.id : undefined)
   useEffect(() => {
     if (foundId) void navigate({ to: '/pull-requests/$pullRequestId', params: { pullRequestId: foundId } })
   }, [foundId, navigate])
 
-  const all = useMemo(() => pulls.data?.pullRequests ?? [], [pulls.data])
-  const needle = address ? '' : search.trim().toLowerCase()
-  const visible = all.filter(
-    (pull) =>
-      (repositoryIds.length === 0 || repositoryIds.includes(pull.repository.id)) &&
-      (labels.length === 0 || pull.labels.some((label) => labels.includes(label))) &&
-      (!needle ||
-        `${pull.title} #${pull.number} ${pull.repository.name} ${pull.author?.name ?? ''} ${pull.issues.join(' ')}`.toLowerCase().includes(needle)),
-  )
+  const all = useMemo(() => pulls.pullRequests ?? [], [pulls.pullRequests])
+  const needle = address ? '' : search.trim()
+  const visible = narrow(all, { search: needle, repositoryIds, labels })
   const knownLabels = useMemo(() => [...new Set(all.flatMap((pull) => pull.labels))].sort((a, b) => a.localeCompare(b)), [all])
   const isDefaultState = states.length === OPEN.length && OPEN.every((state) => states.includes(state))
   const activeFilters = repositoryIds.length + labels.length + (isDefaultState ? 0 : 1)
@@ -86,19 +85,21 @@ export function PullRequestsPage({ view, onView }: { view: PullView | undefined;
     setLabels([])
   }
 
-  const problem = repositories.error ?? account.error ?? pulls.error
   let body: ReactNode
-  if (problem && !(pulls.data && account.data)) {
+  if (sync.state === 'failed' || (pulls.error && !pulls.pullRequests)) {
     body = (
       <ErrorState
         className={listState}
         title="Pull requests could not be loaded"
-        onRetry={() => void Promise.all([repositories.refetch(), account.refetch(), pulls.refetch()])}
+        onRetry={() => {
+          if (sync.state === 'failed') sync.retry()
+          if (pulls.error) pulls.retry()
+        }}
       />
     )
-  } else if (repositories.isPending || account.isPending || pulls.isPending) {
+  } else if (!repositories || !pulls.pullRequests) {
     body = <PullListLoading />
-  } else if (repositories.data?.length === 0) {
+  } else if (repositories.length === 0) {
     body = (
       <EmptyState
         className={listState}
@@ -128,7 +129,7 @@ export function PullRequestsPage({ view, onView }: { view: PullView | undefined;
     )
   } else if (visible.length === 0) {
     const isNarrowed = needle !== '' || activeFilters > 0
-    const isReading = !isNarrowed && (repositories.data ?? []).some((repository) => !repository.syncedAt && !repository.error)
+    const isReading = !isNarrowed && repositories.some((repository) => !repository.isRead && !repository.error)
     body = (
       <EmptyState
         className={listState}
@@ -164,8 +165,12 @@ export function PullRequestsPage({ view, onView }: { view: PullView | undefined;
   } else {
     body = (
       <>
-        <PullList pulls={visible} />
-        {pulls.data?.truncated && <p className={styles.more}>Only the {all.length} most recently changed are listed. Narrow the filters to see others.</p>}
+        <PullList pulls={visible.slice(0, LISTED)} />
+        {visible.length > LISTED ? (
+          <p className={styles.more}>Only the {LISTED} most recently changed are listed. Narrow the filters to see others.</p>
+        ) : (
+          pulls.truncated && <p className={styles.more}>Older ones that are merged or closed may be missing. Paste the address of one to open it.</p>
+        )}
       </>
     )
   }
@@ -173,8 +178,8 @@ export function PullRequestsPage({ view, onView }: { view: PullView | undefined;
   return (
     <ListPage
       title="Pull requests"
-      count={pulls.isSuccess ? (visible.length === all.length ? all.length : `${visible.length} of ${all.length}`) : undefined}
-      actions={hasAccount && (repositories.data?.length ?? 0) > 0 && <CreateButton label="Open pull request" onClick={() => setOpening(true)} />}
+      count={pulls.pullRequests && (visible.length === all.length ? all.length : `${visible.length} of ${all.length}`)}
+      actions={hasAccount && (repositories?.length ?? 0) > 0 && <CreateButton label="Open pull request" onClick={() => setOpening(true)} />}
     >
       <div className={filterStyles.toolbar}>
         {hasAccount && (
@@ -193,7 +198,7 @@ export function PullRequestsPage({ view, onView }: { view: PullView | undefined;
           />
           <MultiMenu
             label="Repository"
-            options={(repositories.data ?? []).map(({ id, name }) => ({ value: id, label: name }))}
+            options={(repositories ?? []).map(({ id, name }) => ({ value: id, label: name }))}
             value={repositoryIds}
             onChange={setRepositoryIds}
             empty="No repositories"
@@ -217,7 +222,7 @@ export function PullRequestsPage({ view, onView }: { view: PullView | undefined;
       </div>
 
       <ListContent>
-        {account.data?.hasAccount === false && (repositories.data?.length ?? 0) > 0 && (
+        {hasAccount === false && (repositories?.length ?? 0) > 0 && (
           <p className={styles.connect}>
             <Link to="/account/connected-accounts">Connect your own account</Link> to see what is waiting for your review, and to comment, review and merge from here.
           </p>

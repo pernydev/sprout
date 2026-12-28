@@ -114,6 +114,8 @@ export function createCopy() {
       for (const row of tables.all(entity)) if (!changed.has(row.id)) yield row
       for (const row of changed.values()) if (row) yield row as Rows[E]
     },
+    /** Whether the API has said that there is one, apart from what was done here. */
+    isCopied: (entity: Entity, id: string) => tables.get(entity, id) !== undefined,
     textOf: (issueId: string) => texts.get(issueId),
     /** Whether something changed here that the API has made and the rows lack. */
     isWaiting: () => layers.some(({ answer }) => answer !== null),

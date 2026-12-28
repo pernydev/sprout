@@ -1,18 +1,16 @@
 import { UserIcon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
 import type { ComponentProps, ReactNode } from 'react'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import { Icon } from '@/components/ui/lib/icons'
 import { NONE, PickMenu, type MenuOption } from '@/components/ui/option-menu'
 import menuStyles from '@/components/ui/option-menu.module.css'
-import { membersQuery, statusesQuery } from '@/lib/api/queries'
+import { useMembers, useStatuses } from '@/lib/sync'
 import type { IssuePriority, ListedIssue, Named, Person, WorkspaceStatus } from '@/lib/types'
 import {
   PRIORITY_LABEL,
   PRIORITY_ORDER,
   PriorityGlyph,
   StatusGlyph,
-  statusFields,
 } from './issue-meta'
 import styles from './issue-pickers.module.css'
 
@@ -59,19 +57,15 @@ export function StatusMenu({
   trigger,
 }: {
   issue: Pick<ListedIssue, 'statusId'>
-  onChange: (patch: ReturnType<typeof statusFields>) => void
+  onChange: (patch: Pick<ListedIssue, 'statusId'>) => void
   trigger: ReactNode
 }) {
-  const statuses = useQuery(statusesQuery).data ?? []
   return (
     <PickMenu
       label="Status"
-      options={statusOptions(statuses)}
+      options={statusOptions(useStatuses() ?? [])}
       value={issue.statusId}
-      onChange={(id) => {
-        const chosen = statuses.find((status) => status.id === id)
-        if (chosen && id !== issue.statusId) onChange(statusFields(chosen))
-      }}
+      onChange={(statusId) => statusId !== issue.statusId && onChange({ statusId })}
       trigger={trigger}
     />
   )
@@ -121,19 +115,17 @@ export function PriorityPicker({ value, onChange }: { value: IssuePriority; onCh
 }
 
 export function AssigneePicker({ value, onChange }: { value: Person | null; onChange: (value: Named | null) => void }) {
-  const members = useQuery(membersQuery).data ?? []
-  // Keep the current assignee listed (and ticked) even if the member list has not loaded yet.
-  const people = value?.id && !members.some((member) => member.id === value.id) ? [{ id: value.id, name: value.name }, ...members] : members
+  const members = useMembers() ?? []
   const name = value?.name ?? 'Unassigned'
   return (
     <PickMenu
       label="Assignee"
       align="end"
-      options={peopleOptions(people)}
+      options={peopleOptions(members)}
       value={value?.id ?? NONE}
       onChange={(id) => {
         if (id === (value?.id ?? NONE)) return
-        const person = people.find((member) => member.id === id)
+        const person = members.find((member) => member.id === id)
         onChange(person ? { id: person.id, name: person.name } : null)
       }}
       trigger={

@@ -99,7 +99,7 @@ function create(viewer: string, onChange: () => void): Running {
     loadAnew,
     onLost: () => raiseDoubt(),
     onLeft: () => void deleteSaved(findStorage(), (one) => one === viewer),
-    onApplied: (applied) => readAgain(queryClient, viewer, applied, (id) => copy.get('issue', id)?.key),
+    onApplied: (applied) => void readAgain(queryClient, viewer, applied, (id) => copy.get('issue', id)?.key),
     onStatus: onChange,
   })
 

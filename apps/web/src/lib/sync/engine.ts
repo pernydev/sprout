@@ -303,6 +303,7 @@ export function createEngine(copy: Copy, saved: Saved, outside: Outside) {
 
   /** The tab can be seen again or is back online, or someone does not want to wait. */
   function wake() {
+    if (status.state === 'failed') setStatus({ state: 'loading', error: null })
     failures = 0
     isBehind = true
     lastHeard = outside.now()

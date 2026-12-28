@@ -142,6 +142,9 @@ export function usePullRequests({ view, states }: PullFilter): PullRequests {
   )
 }
 
+/** One pull request, as lists show it. Undefined if the copy does not have it, as with old ones. */
+export const usePullRequest = (id: string) => useCopy(({ views }) => views.pullRequest(id))
+
 const TICK = 30_000
 let now = Date.now()
 /** Times such as "12m" grow old by themselves. */
@@ -214,7 +217,7 @@ export const useUpdateProject = (id: string) =>
 export const useSetProjectPublic = (id: string) => useChange((changes, isPublic: boolean) => changes.setProjectPublic(id, isPublic))
 
 export const useCreateTeam = () => useChange((changes, team: { name: string; key: string }) => changes.createTeam(team))
-export const useJoinTeam = () => useChange((changes, id: string) => changes.joinTeam(id))
+export const useJoinTeam = () => useChange((changes, id: string) => changes.joinTeam(id), 'You could not be added to that team. Try again.')
 export const useLeaveTeam = () => useChange((changes, id: string) => changes.leaveTeam(id), 'You could not be removed from that team. Try again.')
 export const useUpdateTeam = (id: string) => useChange((changes, input: TeamChanges) => changes.updateTeam(id, input))
 /** Puts someone in a team, or takes them out. */
@@ -223,6 +226,7 @@ export const useSetTeamMember = (id: string) =>
     (changes, input: { userId: string; isMember: boolean }) => changes.setTeamMember(id, input),
     'The members of this team could not be changed. Try again.',
   )
+export const useRemoveMember = () => useChange((changes, id: string) => changes.removeMember(id))
 export const useCreateLabel = () => useChange((changes, name: string) => changes.createLabel(name))
 
 export const useCreateStatus = () =>

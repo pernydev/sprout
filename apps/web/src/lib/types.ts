@@ -107,7 +107,11 @@ export type ListedIssue = Pick<
   | 'labels'
   | 'createdAt'
   | 'updatedAt'
-> & { assignee: Person | null }
+> & {
+  /** Left out on public pages. */
+  id?: string
+  assignee: Person | null
+}
 
 export type PullRequestState = 'draft' | 'open' | 'merged' | 'closed'
 

@@ -1,5 +1,4 @@
 import { Folder01Icon, Globe02Icon, Tag01Icon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { TeamIcon } from '@/components/teams/team-icon'
 import { Avatar } from '@/components/ui/avatar/avatar'
@@ -9,8 +8,8 @@ import { MenuCreateField, MultiMenu, NONE, PickMenu } from '@/components/ui/opti
 import { Property, PropertyList, PropertySection } from '@/components/ui/property'
 import propertyStyles from '@/components/ui/property.module.css'
 import type { IssuePatch } from '@/lib/api/client'
-import { labelsQuery, membersQuery, projectsQuery, teamsQuery, useCreateLabel, useCreateProject } from '@/lib/api/queries'
-import type { Issue, IssueRef, Named } from '@/lib/types'
+import { useCreateLabel, useCreateProject, useLabels, useMembers, useProjects, useTeams } from '@/lib/sync'
+import type { Issue, IssueRef } from '@/lib/types'
 import { AgentSection } from '@/components/agents/agent-section'
 import { IssuePullRequests } from '@/components/pull-requests/issue-pull-requests'
 import { PRIORITY_LABEL, PriorityGlyph, StatusGlyph, isOverdue } from './issue-meta'
@@ -41,29 +40,23 @@ function IssueRefs({ title, issues }: { title: string; issues: IssueRef[] }) {
 /** The issue's properties, each saved as soon as it is changed, and what it is related to. */
 export function IssueProperties({
   issue,
+  isNew,
   listClassName,
   onChange,
 }: {
   issue: Issue
+  /** Not saved yet, so its key is a guess. */
+  isNew: boolean
   /** Lets the page lay the list out in columns. */
   listClassName?: string
   onChange: (patch: IssuePatch) => void
 }) {
-  const team = useQuery(teamsQuery).data?.find((candidate) => candidate.id === issue.teamId)
-  const members = useQuery(membersQuery).data ?? []
-  const knownLabels = useQuery(labelsQuery).data ?? []
-  const knownProjects = useQuery(projectsQuery).data ?? []
+  const team = useTeams()?.find((candidate) => candidate.id === issue.teamId)
+  const members = useMembers() ?? []
+  const labels = useLabels() ?? []
+  const projects = useProjects() ?? []
   const createLabel = useCreateLabel()
   const createProject = useCreateProject()
-
-  // Values on the issue that the lists do not have (yet) are still offered, ticked.
-  const people =
-    issue.assignee && !members.some((member) => member.id === issue.assignee?.id) ? [issue.assignee, ...members] : members
-  const labels = [...knownLabels, ...issue.labels.filter((label) => !knownLabels.some((known) => known.id === label.id))]
-  const projects: (Named & { publicSince?: string | null })[] =
-    issue.project && !knownProjects.some((project) => project.id === issue.project?.id)
-      ? [issue.project, ...knownProjects]
-      : knownProjects
   const overdue = isOverdue(issue)
   const hasRelations = issue.blockedBy.length + issue.blocking.length + issue.related.length > 0
 
@@ -104,11 +97,11 @@ export function IssueProperties({
           <Property label="Assignee">
             <PickMenu
               label="Assignee"
-              options={peopleOptions(people)}
+              options={peopleOptions(members)}
               value={issue.assignee?.id ?? NONE}
               onChange={(id) => {
                 if (id === (issue.assignee?.id ?? NONE)) return
-                const person = people.find((member) => member.id === id)
+                const person = members.find((member) => member.id === id)
                 onChange({ assignee: person ? { id: person.id, name: person.name } : null })
               }}
               trigger={
@@ -235,7 +228,7 @@ export function IssueProperties({
         </PropertyList>
       </PropertySection>
 
-      <AgentSection key={issue.key} issueKey={issue.key} />
+      {!isNew && <AgentSection key={issue.id} issueKey={issue.key} />}
 
       <IssuePullRequests issue={issue} />
 

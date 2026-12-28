@@ -1,11 +1,10 @@
 import { ArrowDown01Icon, Cancel01Icon, Sorting01Icon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { FilterButton } from '@/components/ui/filter-button'
 import { Icon } from '@/components/ui/lib/icons'
 import { MultiMenu, NONE, PickMenu } from '@/components/ui/option-menu'
 import { SearchField } from '@/components/ui/search-field/search-field'
-import { labelsQuery, membersQuery, statusesQuery } from '@/lib/api/queries'
+import { useLabels, useMembers, useStatuses } from '@/lib/sync'
 import type { ListedIssue } from '@/lib/types'
 import styles from './issue-filters.module.css'
 import { ISSUE_SORTS, ISSUE_SORT_LABEL, countBy, type IssueSort } from './issue-meta'
@@ -126,9 +125,9 @@ export function IssueToolbar({
   usedLabelsOnly?: boolean
   className?: string
 }) {
-  const members = useQuery(membersQuery).data ?? []
-  const labels = useQuery(labelsQuery).data ?? []
-  const statuses = useQuery(statusesQuery).data ?? []
+  const members = useMembers() ?? []
+  const labels = useLabels() ?? []
+  const statuses = useStatuses() ?? []
   const statusCounts = useMemo(() => countBy(issues, (issue) => [issue.statusId]), [issues])
   const assigneeCounts = useMemo(() => countBy(issues, (issue) => [issue.assignee?.id ?? NONE]), [issues])
   const labelCounts = useMemo(() => countBy(issues, (issue) => issue.labels.map((label) => label.id)), [issues])

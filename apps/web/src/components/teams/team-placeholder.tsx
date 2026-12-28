@@ -1,10 +1,9 @@
 import type { IconSvgElement } from '@hugeicons/react'
-import { useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { ButtonLink } from '@/components/ui/button-link'
 import { Unavailable } from '@/components/ui/unavailable'
 import { usePageTitle } from '@/hooks/use-page-title'
-import { teamsQuery } from '@/lib/api/queries'
+import { useTeams } from '@/lib/sync'
 import styles from './team-pages.module.css'
 
 /** A team page with no content yet: says where that work lives today and links there. */
@@ -23,7 +22,7 @@ export function TeamPlaceholder({
   link: { to: '/teams/$teamKey/issues' | '/teams/$teamKey/projects'; label: string }
 }) {
   const { teamKey } = useParams({ from: '/_app/teams/$teamKey' })
-  const team = useQuery(teamsQuery).data?.find(({ key }) => key === teamKey.toUpperCase())
+  const team = useTeams()?.find(({ key }) => key === teamKey.toUpperCase())
   usePageTitle(team && `${title} · ${team.name}`)
   return (
     <section className={styles.page} aria-labelledby="team-placeholder-title">

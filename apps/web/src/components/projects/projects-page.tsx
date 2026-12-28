@@ -6,7 +6,6 @@ import {
   Search01Icon,
   UserIcon,
 } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -27,9 +26,9 @@ import { Skeleton } from '@/components/ui/skeleton/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group/toggle-group'
 import { useSearchShortcut } from '@/hooks/use-search-shortcut'
 import type { Project, ProjectStatus, Team } from '@/lib/api/client'
-import { projectsQuery, teamProjectsQuery } from '@/lib/api/queries'
 import { plainText } from '@/lib/plain-text'
 import { formatDeadline } from '@/lib/dates'
+import { useProjects, useSyncStatus } from '@/lib/sync'
 import { CreateProjectDialog } from './create-project-dialog'
 import { STATUS, STATUS_ORDER, isProjectOverdue, percentOf } from './project-meta'
 import { PublicBadge } from './public-badge'
@@ -193,7 +192,8 @@ function LoadingList() {
 
 /** Every project in the workspace, or in one team, as cards or a list. */
 export function ProjectsPage({ team }: { team?: Team }) {
-  const projects = useQuery(team ? teamProjectsQuery(team.id) : projectsQuery)
+  const projects = useProjects(team?.id)
+  const { state, retry } = useSyncStatus()
   const [creating, setCreating] = useState(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -209,10 +209,10 @@ export function ProjectsPage({ team }: { team?: Team }) {
 
   const sorted = useMemo(
     () =>
-      [...(projects.data ?? [])].sort(
+      [...(projects ?? [])].sort(
         (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.name.localeCompare(b.name),
       ),
-    [projects.data],
+    [projects],
   )
   const counts = useMemo(
     () =>
@@ -251,10 +251,10 @@ export function ProjectsPage({ team }: { team?: Team }) {
   )
 
   let body
-  if (projects.isPending) {
+  if (!projects && state !== 'failed') {
     body = view === 'grid' ? <LoadingGrid /> : <LoadingList />
-  } else if (projects.isError) {
-    body = <ErrorState className={listState} title="Projects could not be loaded" onRetry={() => void projects.refetch()} />
+  } else if (!projects) {
+    body = <ErrorState className={listState} title="Projects could not be loaded" onRetry={retry} />
   } else if (sorted.length === 0) {
     body = (
       <EmptyState
@@ -333,7 +333,7 @@ export function ProjectsPage({ team }: { team?: Team }) {
     <ListPage
       title="Projects"
       team={team}
-      count={projects.isSuccess ? (visible.length === sorted.length ? sorted.length : `${visible.length} of ${sorted.length}`) : undefined}
+      count={projects && (visible.length === sorted.length ? sorted.length : `${visible.length} of ${sorted.length}`)}
       actions={
         <>
           {viewToggle(styles.viewToggleCompact)}
@@ -360,7 +360,7 @@ export function ProjectsPage({ team }: { team?: Team }) {
             options={FILTERS.map((option) => ({
               value: option.value,
               label: option.label,
-              accessory: projects.isSuccess ? <span className={styles.segmentCount}>{counts[option.value]}</span> : undefined,
+              accessory: projects ? <span className={styles.segmentCount}>{counts[option.value]}</span> : undefined,
             }))}
           />
           {viewToggle(styles.viewToggle)}

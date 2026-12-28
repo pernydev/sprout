@@ -1,5 +1,4 @@
 import { Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { CreateIssueDialog } from '@/components/issues/create-issue-dialog'
@@ -20,8 +19,8 @@ import { EditableText } from '@/components/ui/editable-text'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
-import { NotFoundError, type Project } from '@/lib/api/client'
-import { issuesQuery, projectQuery, useUpdateProject } from '@/lib/api/queries'
+import type { Project } from '@/lib/api/client'
+import { useIssues, useProject, useSyncStatus, useUpdateProject } from '@/lib/sync'
 import { ProjectIssues } from './project-issues'
 import { LoadingProject } from './project-loading'
 import styles from './project-page.module.css'
@@ -32,8 +31,7 @@ import { ShareProject } from './share-project'
 
 function LoadedProject({ project, onCreate }: { project: Project; onCreate: (statusId?: string) => void }) {
   const update = useUpdateProject(project.id)
-  // Shares its cache entry with the issue list below, so this does not fetch twice.
-  const issues = useQuery(issuesQuery(undefined, project.id)).data
+  const issues = useIssues({ projectId: project.id }) ?? []
 
   return (
     <DetailLayout
@@ -46,7 +44,7 @@ function LoadedProject({ project, onCreate }: { project: Project; onCreate: (sta
           </span>
           <EditableText
             value={project.name}
-            onCommit={(name) => update.mutate({ name })}
+            onCommit={(name) => update.mutateAsync({ name })}
             label="Project name"
             required
             maxLength={60}
@@ -62,28 +60,28 @@ function LoadedProject({ project, onCreate }: { project: Project; onCreate: (sta
         </div>
       }
     >
-      <ProjectIssues projectId={project.id} onCreate={onCreate} />
+      <ProjectIssues issues={issues} onCreate={onCreate} />
     </DetailLayout>
   )
 }
 
 /** A project's page: what it is, who leads it, how far along it is, and its issues. */
 export function ProjectPage({ projectId }: { projectId: string }) {
-  const project = useQuery(projectQuery(projectId))
+  const project = useProject(projectId)
+  const { error, retry } = useSyncStatus()
   const navigate = useNavigate()
   const [creating, setCreating] = useState<{ statusId?: string } | null>(null)
   const create = (statusId?: string) => setCreating({ statusId })
-  const missing = project.error instanceof NotFoundError
-  const name = missing ? 'Not found' : (project.data?.name ?? 'Project')
+  const name = project === null ? 'Not found' : (project?.name ?? 'Project')
 
   let body
-  if (project.isPending) {
-    body = <LoadingProject />
-  } else if (project.data && !missing) {
+  if (project) {
     // Keyed so a half-typed edit never carries over to another project.
-    body = <LoadedProject key={project.data.id} project={project.data} onCreate={create} />
+    body = <LoadedProject key={projectId} project={project} onCreate={create} />
+  } else if (project === undefined && !error) {
+    body = <LoadingProject />
   } else {
-    body = missing ? (
+    body = project === null ? (
       <EmptyState
         className={detailState}
         icon={<Icon icon={Search01Icon} size={20} />}
@@ -96,7 +94,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         }
       />
     ) : (
-      <ErrorState className={detailState} title="This project could not be loaded" onRetry={() => void project.refetch()} />
+      <ErrorState className={detailState} title="This project could not be loaded" onRetry={retry} />
     )
   }
 
@@ -106,7 +104,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         crumbs={
           <>
             <BackLink to="/projects">Projects</BackLink>
-            {!project.isPending && (
+            {(project !== undefined || error) && (
               <>
                 <CrumbSeparator />
                 <CurrentCrumb canShrink>{name}</CurrentCrumb>
@@ -115,10 +113,10 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           </>
         }
       >
-        {project.data && !missing && (
+        {project && (
           <>
-            {project.data.publicSince && <PublicBadge />}
-            <ShareProject project={project.data} />
+            {project.publicSince && <PublicBadge />}
+            <ShareProject project={project} />
             <CreateButton label="New issue" onClick={() => create()} />
           </>
         )}
@@ -126,9 +124,9 @@ export function ProjectPage({ projectId }: { projectId: string }) {
 
       {body}
 
-      {project.data && !missing && (
+      {project && (
         <CreateIssueDialog
-          project={project.data}
+          project={project}
           open={creating !== null}
           statusId={creating?.statusId}
           onOpenChange={(open) => !open && setCreating(null)}

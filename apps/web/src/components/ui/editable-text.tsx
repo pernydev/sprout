@@ -12,7 +12,8 @@ export function EditableText({
   className,
 }: {
   value: string
-  onCommit: (value: string) => void
+  /** May answer with a promise. If that is broken, the text goes back to the saved value. */
+  onCommit: (value: string) => unknown
   label: string
   /** An emptied required field goes back to its saved value instead of saving. */
   required?: boolean
@@ -34,7 +35,8 @@ export function EditableText({
   function commit() {
     const next = draft.trim()
     if (required && !next) return setDraft(value)
-    if (next !== value) onCommit(next)
+    if (next === value) return
+    Promise.resolve(onCommit(next)).catch(() => setDraft((current) => (current === next ? value : current)))
   }
 
   return (

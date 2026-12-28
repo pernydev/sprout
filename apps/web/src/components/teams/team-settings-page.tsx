@@ -1,5 +1,4 @@
 import { UserGroupIcon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { FormFooter } from '@/components/settings/form-footer'
 import { SettingsButton } from '@/components/settings/settings-button'
@@ -7,17 +6,15 @@ import { Section } from '@/components/settings/settings-layout'
 import { Toggle } from '@/components/settings/toggle'
 import { MemberRow } from '@/components/settings/workspace-sections'
 import { Avatar } from '@/components/ui/avatar/avatar'
-import { ErrorState } from '@/components/ui/error-state'
 import { Field } from '@/components/ui/field'
 import { Icon } from '@/components/ui/lib/icons'
 import { MultiMenu } from '@/components/ui/option-menu'
 import menuStyles from '@/components/ui/option-menu.module.css'
-import { SkeletonBlock } from '@/components/ui/skeleton-block'
 import { useDefaultStatus } from '@/hooks/use-default-status'
 import { usePageTitle } from '@/hooks/use-page-title'
 import { type Team, type TeamChanges, messageOf } from '@/lib/api/client'
-import { membersQuery, teamMembersQuery, useSetTeamMember, useUpdateTeam } from '@/lib/api/queries'
 import { useSession } from '@/lib/session'
+import { useMembers, useSetTeamMember, useTeamMembers, useUpdateTeam } from '@/lib/sync'
 import { TeamIconField } from './team-icon-field'
 
 export function TeamSettingsPage({ team }: { team: Team }) {
@@ -107,17 +104,14 @@ function TeamPullRequests({ team }: { team: Team }) {
 
 function TeamMembers({ team }: { team: Team }) {
   const currentUserId = useSession()?.user.id
-  const people = useQuery(membersQuery)
-  const teamMembers = useQuery(teamMembersQuery(team.id))
+  const everyone = useMembers() ?? []
+  const members = useTeamMembers(team.id) ?? []
   const setMember = useSetTeamMember(team.id)
-  const inTeam = new Set(teamMembers.data?.map(({ id }) => id))
-  const everyone = people.data ?? []
-  const members = everyone.filter(({ id }) => inTeam.has(id))
-  const isLoaded = people.data && teamMembers.data
+  const inTeam = new Set(members.map(({ id }) => id))
 
   function change(next: string[]) {
     const person = everyone.find(({ id }) => next.includes(id) !== inTeam.has(id))
-    if (person) setMember.mutate({ person, isMember: !inTeam.has(person.id) })
+    if (person) setMember.mutate({ userId: person.id, isMember: !inTeam.has(person.id) })
   }
 
   return (
@@ -125,50 +119,39 @@ function TeamMembers({ team }: { team: Team }) {
       title="Members"
       description="People in the team have it in their sidebar. Everyone in the workspace can open it and work on its issues."
       action={
-        isLoaded && (
-          <MultiMenu
-            label="People in the workspace"
-            align="end"
-            options={everyone.map((person) => ({
-              value: person.id,
-              label: person.name,
-              icon: <Avatar name={person.name} src={person.avatarUrl ?? undefined} size="sm" className={menuStyles.avatar} />,
-            }))}
-            value={[...inTeam]}
-            onChange={change}
-            trigger={
-              <SettingsButton data-primary>
-                <Icon icon={UserGroupIcon} />
-                Edit members
-              </SettingsButton>
-            }
-          />
-        )
+        <MultiMenu
+          label="People in the workspace"
+          align="end"
+          options={everyone.map((person) => ({
+            value: person.id,
+            label: person.name,
+            icon: <Avatar name={person.name} src={person.avatarUrl ?? undefined} size="sm" className={menuStyles.avatar} />,
+          }))}
+          value={[...inTeam]}
+          onChange={change}
+          trigger={
+            <SettingsButton data-primary>
+              <Icon icon={UserGroupIcon} />
+              Edit members
+            </SettingsButton>
+          }
+        />
       }
     >
-      {isLoaded ? (
-        members.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
-            Nobody is in this team.
-          </p>
-        ) : (
-          <ul className="rounded-lg border">
-            {members.map((member) => (
-              <MemberRow key={member.id} member={member}>
-                <SettingsButton compact onClick={() => setMember.mutate({ person: member, isMember: false })}>
-                  {member.id === currentUserId ? 'Leave' : 'Remove'}
-                </SettingsButton>
-              </MemberRow>
-            ))}
-          </ul>
-        )
-      ) : people.isError || teamMembers.isError ? (
-        <ErrorState
-          title="Members could not be loaded"
-          onRetry={() => Promise.all([people.refetch(), teamMembers.refetch()])}
-        />
+      {members.length === 0 ? (
+        <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+          Nobody is in this team.
+        </p>
       ) : (
-        <SkeletonBlock label="Loading members" className="h-12" />
+        <ul className="rounded-lg border">
+          {members.map((member) => (
+            <MemberRow key={member.id} member={member}>
+              <SettingsButton compact onClick={() => setMember.mutate({ userId: member.id, isMember: false })}>
+                {member.id === currentUserId ? 'Leave' : 'Remove'}
+              </SettingsButton>
+            </MemberRow>
+          ))}
+        </ul>
       )}
     </Section>
   )

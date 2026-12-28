@@ -1,5 +1,4 @@
 import { UserGroupIcon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
 import { StatusGlyph, countBy } from '@/components/issues/issue-meta'
 import { UnassignedMark, peopleOptions } from '@/components/issues/issue-pickers'
 import { TeamIcon } from '@/components/teams/team-icon'
@@ -9,9 +8,9 @@ import { Icon } from '@/components/ui/lib/icons'
 import { MultiMenu, NONE, PickMenu } from '@/components/ui/option-menu'
 import { Property, PropertyList, PropertySection } from '@/components/ui/property'
 import propertyStyles from '@/components/ui/property.module.css'
-import type { Project, ProjectOverview, ProjectStatus } from '@/lib/api/client'
-import { membersQuery, statusesQuery, teamsQuery, type useUpdateProject } from '@/lib/api/queries'
+import type { Project, ProjectInput, ProjectOverview, ProjectStatus } from '@/lib/api/client'
 import { fullDate } from '@/lib/dates'
+import { useMembers, useStatuses, useTeams } from '@/lib/sync'
 import type { Issue } from '@/lib/types'
 import { STATUS, STATUS_ORDER, isProjectOverdue, percentOf } from './project-meta'
 import { ProgressBar } from './project-progress'
@@ -19,7 +18,7 @@ import styles from './project-properties.module.css'
 
 /** How many of the project's issues have each status. */
 function StatusBreakdown({ issues }: { issues: Issue[] }) {
-  const statuses = useQuery(statusesQuery).data ?? []
+  const statuses = useStatuses() ?? []
   const counts = countBy(issues, (issue) => [issue.statusId])
   return (
     <ul className={styles.breakdown} aria-label="Issues by status">
@@ -63,11 +62,11 @@ export function ProjectProperties({
   onChange,
 }: {
   project: Project
-  issues: Issue[] | undefined
-  onChange: (changes: Parameters<ReturnType<typeof useUpdateProject>['mutate']>[0]) => void
+  issues: Issue[]
+  onChange: (changes: Partial<ProjectInput>) => void
 }) {
-  const members = useQuery(membersQuery).data ?? []
-  const teams = useQuery(teamsQuery).data ?? []
+  const members = useMembers() ?? []
+  const teams = useTeams() ?? []
   const people =
     project.lead && !members.some((member) => member.id === project.lead?.id) ? [project.lead, ...members] : members
   const teamIds = project.teams.map((team) => team.id)

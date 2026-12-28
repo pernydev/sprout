@@ -1,28 +1,19 @@
 import { PlusSignIcon, Search01Icon, Task01Icon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
 import { IssueToolbar, useIssueFilters } from '@/components/issues/issue-filters'
-import { IssueList, IssueListLoading } from '@/components/issues/issue-list'
+import { IssueList } from '@/components/issues/issue-list'
 import { DetailSection } from '@/components/page/detail-page'
 import { Button } from '@/components/ui/button/button'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
-import { ErrorState } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
-import { issuesQuery } from '@/lib/api/queries'
+import type { Issue } from '@/lib/types'
 import styles from './project-issues.module.css'
 
 /** The project's issues, with the same rows, groups, search and filters as the Issues page. */
-export function ProjectIssues({ projectId, onCreate }: { projectId: string; onCreate: (statusId?: string) => void }) {
-  const issues = useQuery(issuesQuery(undefined, projectId))
-  const all = useMemo(() => issues.data ?? [], [issues.data])
-  const filters = useIssueFilters(all)
+export function ProjectIssues({ issues, onCreate }: { issues: Issue[]; onCreate: (statusId?: string) => void }) {
+  const filters = useIssueFilters(issues)
 
   let body
-  if (issues.isPending) {
-    body = <IssueListLoading groups={[4]} />
-  } else if (issues.isError) {
-    body = <ErrorState className={styles.sectionState} title="Issues could not be loaded" onRetry={() => void issues.refetch()} />
-  } else if (all.length === 0) {
+  if (issues.length === 0) {
     body = (
       <EmptyState
         className={styles.sectionState}
@@ -56,10 +47,10 @@ export function ProjectIssues({ projectId, onCreate }: { projectId: string; onCr
   }
 
   return (
-    <DetailSection id="project-issues" title="Issues" note={issues.isSuccess && (filters.narrowed ? `${filters.visible.length} of ${all.length}` : all.length)}>
+    <DetailSection id="project-issues" title="Issues" note={filters.narrowed ? `${filters.visible.length} of ${issues.length}` : issues.length}>
       <div className={styles.issues}>
-        {issues.isSuccess && all.length > 0 && (
-          <IssueToolbar issues={all} state={filters} searchLabel="Search this project's issues" usedLabelsOnly className={styles.toolbar} />
+        {issues.length > 0 && (
+          <IssueToolbar issues={issues} state={filters} searchLabel="Search this project's issues" usedLabelsOnly className={styles.toolbar} />
         )}
         {body}
       </div>

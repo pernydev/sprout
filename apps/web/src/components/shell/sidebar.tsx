@@ -24,17 +24,9 @@ import menuStyles from '@/components/ui/dropdown-menu/dropdown-menu.module.css'
 import { Icon } from '@/components/ui/lib/icons'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
 import { api } from '@/lib/api/client'
-import {
-  useJoinTeam,
-  notificationsQuery,
-  profileQuery,
-  projectsQuery,
-  sessionQuery,
-  teamsQuery,
-  workspacesQuery,
-} from '@/lib/api/queries'
-import { shownRepositoriesQuery } from '@/lib/api/pull-requests'
+import { sessionQuery, workspacesQuery } from '@/lib/api/queries'
 import { useSession } from '@/lib/session'
+import { useJoinTeam, useMembers, useNotifications, useProjects, useRepositories, useSyncStatus, useTeams } from '@/lib/sync'
 import { sync } from '@/lib/sync/browser'
 import styles from './sidebar.module.css'
 
@@ -177,7 +169,7 @@ function WorkspaceSwitcher() {
 
 function AccountMenu() {
   const session = useSession()
-  const avatarUrl = useQuery(profileQuery).data?.avatarUrl ?? undefined
+  const avatarUrl = useMembers()?.find(({ id }) => id === session?.user.id)?.avatarUrl ?? undefined
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   if (!session) return null
@@ -225,10 +217,11 @@ function AccountMenu() {
 }
 
 function Teams({ onCreateTeam, onNavigate, collapsed }: { onCreateTeam: () => void; onNavigate?: () => void; collapsed: boolean }) {
-  const teams = useQuery(teamsQuery)
-  const projects = useQuery(projectsQuery).data ?? []
+  const teams = useTeams()
+  const projects = useProjects() ?? []
+  const { state, retry } = useSyncStatus()
   const [open, setOpen] = useState(true)
-  const joined = (teams.data ?? []).filter((team) => team.joined)
+  const joined = (teams ?? []).filter((team) => team.joined)
   const openingDialog = useRef(false)
   const join = useJoinTeam()
 
@@ -245,7 +238,7 @@ function Teams({ onCreateTeam, onNavigate, collapsed }: { onCreateTeam: () => vo
       </button>
       <div className={styles.teamList} inert={!open && !collapsed}>
         <ul className={styles.list} aria-label={collapsed ? 'Teams' : undefined}>
-          {teams.isPending
+          {!teams && state !== 'failed'
             ? Array.from({ length: 2 }, (_, index) => (
                 <li key={index} className={styles.itemPlaceholder} aria-hidden="true">
                   <span />
@@ -284,8 +277,8 @@ function Teams({ onCreateTeam, onNavigate, collapsed }: { onCreateTeam: () => vo
             }} trigger={<button className={styles.item} aria-label="Join or create a team">
               <span aria-hidden="true">＋</span><span className={styles.itemLabel}>Join or create a team</span>
             </button>}>
-              {teams.isError && <MenuItem onSelect={() => void teams.refetch()}>Retry loading teams</MenuItem>}
-              {teams.data?.filter(team => !team.joined).map(team => (
+              {!teams && state === 'failed' && <MenuItem onSelect={retry}>Retry loading teams</MenuItem>}
+              {teams?.filter(team => !team.joined).map(team => (
                 <MenuItem key={team.id} disabled={join.isPending} onSelect={() => join.mutate(team.id)}>
                   Join {team.name}
                 </MenuItem>
@@ -319,8 +312,8 @@ export function Sidebar({
   collapsed?: boolean
   onToggleCollapsed?: () => void
 }) {
-  const unread = (useQuery(notificationsQuery).data ?? []).filter((item) => !item.read).length
-  const showsPulls = (useQuery(shownRepositoriesQuery).data?.length ?? 0) > 0 || active === 'pull-requests'
+  const unread = (useNotifications() ?? []).filter((item) => !item.read).length
+  const showsPulls = (useRepositories()?.length ?? 0) > 0 || active === 'pull-requests'
   const toggleLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
 
   return (

@@ -1,5 +1,4 @@
 import { Delete02Icon, DragDropVerticalIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
 import { Reorder, useDragControls } from 'motion/react'
 import { type ReactNode, useRef, useState } from 'react'
 import { ISSUE_STATUS_LABEL, ISSUE_STATUS_ORDER, StatusGlyph } from '@/components/issues/issue-meta'
@@ -10,8 +9,8 @@ import { Icon } from '@/components/ui/lib/icons'
 import { motionTokens } from '@/components/ui/motion-tokens'
 import { SkeletonBlock } from '@/components/ui/skeleton-block'
 import { messageOf } from '@/lib/api/client'
-import { statusesQuery, useCreateStatus, useDeleteStatus, useMoveStatus, useRenameStatus } from '@/lib/api/queries'
 import { useSession } from '@/lib/session'
+import { useCreateStatus, useDeleteStatus, useMoveStatus, useRenameStatus, useStatuses, useSyncStatus } from '@/lib/sync'
 import type { IssueStatus, WorkspaceStatus } from '@/lib/types'
 import { SettingsButton } from './settings-button'
 import { Section, row } from './settings-layout'
@@ -242,18 +241,19 @@ function StatusList({ saved }: { saved: Order }) {
 /** The statuses that issues in the workspace can have. Owners change them. */
 export function StatusesPage() {
   const isOwner = useSession()?.role === 'owner'
-  const statuses = useQuery(statusesQuery)
+  const statuses = useStatuses()
+  const { state, retry } = useSyncStatus()
   return (
     <Section
       title="Statuses"
       description={isOwner ? undefined : 'Only workspace owners can change these.'}
     >
-      {statuses.isPending ? (
+      {!statuses && state !== 'failed' ? (
         <SkeletonBlock label="Loading statuses" className="h-48" />
-      ) : statuses.isError ? (
-        <ErrorState title="Statuses could not be loaded" onRetry={() => statuses.refetch()} />
+      ) : !statuses ? (
+        <ErrorState title="Statuses could not be loaded" onRetry={retry} />
       ) : (
-        <div className="flex flex-col gap-6">{isOwner ? <StatusEditor saved={byCategory(statuses.data)} /> : <StatusList saved={byCategory(statuses.data)} />}</div>
+        <div className="flex flex-col gap-6">{isOwner ? <StatusEditor saved={byCategory(statuses)} /> : <StatusList saved={byCategory(statuses)} />}</div>
       )}
     </Section>
   )

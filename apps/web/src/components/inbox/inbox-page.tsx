@@ -8,7 +8,6 @@ import {
   PlusSignIcon,
   Search01Icon,
 } from '@hugeicons/core-free-icons'
-import { useQueries, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Suspense, lazy, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 
@@ -26,18 +25,16 @@ import SegmentedControl from '@/components/ui/segmented-control/segmented-contro
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
 import { useResizableWidth } from '@/hooks/use-resizable-width'
 import {
-  issueQuery,
-  notificationsQuery,
   useDeleteNotification,
   useDeleteNotifications,
   useMarkAllNotificationsRead,
+  useNotifications,
   useSetNotificationRead,
-} from '@/lib/api/queries'
-import { plainText } from '@/lib/plain-text'
-import type { Issue } from '@/lib/types'
+  useSyncStatus,
+} from '@/lib/sync'
 import styles from './inbox-page.module.css'
 import { NotificationList, NotificationListLoading } from './notification-list'
-import { NOTIFICATION_TYPES, describePullEvent, describeRun, describeRunEnd, findComment, runTitle, verbFor, type InboxItem } from './notifications'
+import { NOTIFICATION_TYPES, toItem, type InboxItem } from './notifications'
 import { RunPreview } from './run-preview'
 
 // These bring what is needed to show Markdown, which is a third of this page and not needed for the list.
@@ -50,15 +47,17 @@ type Show = 'all' | 'unread'
 const PHONE_QUERY = '(max-width: 767px)'
 const isPhone = () => typeof window !== 'undefined' && window.matchMedia(PHONE_QUERY).matches
 
-/** Issues fetched to show comment text in the list; the rest show it once opened. */
-const EXCERPT_FETCH_LIMIT = 24
+/** More rows than this would slow the page down. */
+const LISTED = 200
 
 /** The inbox: notifications on the left, the selected one previewed on the right. */
 export function InboxPage() {
   const navigate = useNavigate()
-  // The list is exactly what the API returns: the same query (and so the same unread count) as the sidebar and drawer.
-  const notifications = useQuery(notificationsQuery)
+  const sync = useSyncStatus()
+  const notifications = useNotifications()
   const setRead = useSetNotificationRead()
+  // Not worth a word if it fails: nobody asked for it.
+  const markRead = useSetNotificationRead({ isSilent: true })
   const markAllIssuesRead = useMarkAllNotificationsRead()
   const deleteNotification = useDeleteNotification()
   const deleteNotifications = useDeleteNotifications()
@@ -77,64 +76,15 @@ export function InboxPage() {
     max: 720,
   })
 
-  const all = useMemo(() => notifications.data ?? [], [notifications.data])
-  const issueNotifications = useMemo(() => all.filter((item) => item.type !== 'pull_request' && item.type !== 'agent'), [all])
-
-  // Comment text for the list's preview lines comes from each issue's activity. Shares the cache with the preview pane
-  // and the issue page, so opening one of these is instant.
-  const commentKeys = useMemo(
-    () =>
-      Array.from(new Set(issueNotifications.filter((n) => n.type === 'comment' || n.type === 'mention').map((n) => n.issue.key))).slice(
-        0,
-        EXCERPT_FETCH_LIMIT,
-      ),
-    [issueNotifications],
-  )
-  const commentIssues = useQueries({
-    queries: commentKeys.map((key) => ({
-      ...issueQuery(key),
-      staleTime: 60_000,
-      retry: false,
-    })),
-  })
-  const issuesByKey = new Map<string, Issue>()
-  commentIssues.forEach((query) => query.data && issuesByKey.set(query.data.key, query.data))
-
-  // The API's own order (newest first).
-  const items: InboxItem[] = all.map((notification) => {
-    const common = { id: notification.id, type: notification.type, time: notification.time, unread: !notification.read }
-    if (notification.type === 'agent') {
-      const { run, issue } = notification
-      return {
-        ...common,
-        actor: 'Your agent',
-        verb: describeRun(notification),
-        ref: run.issueKey,
-        title: issue?.title ?? (run.kind === 'review' ? runTitle(notification) : 'Deleted issue'),
-        status: issue?.status,
-        runId: run.id,
-        excerpt: describeRunEnd(notification) ?? (run.pullRequest && run.kind === 'work' ? `Opened draft pull request #${run.pullRequest.number}.` : undefined),
-      }
-    }
-    if (notification.type === 'pull_request') {
-      const { id, state, number, title } = notification.pullRequest
-      return { ...common, ...describePullEvent(notification), ref: `#${number}`, title, pull: { id, state } }
-    }
-    return {
-      ...common,
-      actor: notification.actor,
-      verb: verbFor(notification),
-      ref: notification.issue.key,
-      title: notification.issue.title,
-      status: notification.issue.status,
-      excerpt: plainText(findComment(issuesByKey.get(notification.issue.key), notification)?.body ?? ''),
-    }
-  })
-
-  const selected = all.find((item) => item.id === selectedId)
+  const items = useMemo(() => (notifications ?? []).map(toItem), [notifications])
+  const selected = notifications?.find((item) => item.id === selectedId)
 
   function setUnread(id: string, unread: boolean) {
     setRead.mutate({ id, read: !unread })
+  }
+
+  function markOpened(item: InboxItem) {
+    if (item.unread) markRead.mutate({ id: item.id, read: true })
   }
 
   function remove(id: string) {
@@ -143,7 +93,7 @@ export function InboxPage() {
   }
 
   function openIssue(item: InboxItem) {
-    if (item.unread) setUnread(item.id, false)
+    markOpened(item)
     if (item.runId) return void navigate({ to: '/runs/$runId', params: { runId: item.runId } })
     if (item.pull) return void navigate({ to: '/pull-requests/$pullRequestId', params: { pullRequestId: item.pull.id } })
     void navigate({
@@ -156,11 +106,11 @@ export function InboxPage() {
     // Phones have no room for a preview: an issue opens on its own page.
     if (isPhone()) return openIssue(item)
     setSelectedId(item.id)
-    if (item.unread) setUnread(item.id, false)
+    markOpened(item)
   }
 
   function markAllRead() {
-    markAllIssuesRead.mutate(undefined)
+    markAllIssuesRead.mutate()
   }
 
   function deleteAllRead() {
@@ -190,16 +140,16 @@ export function InboxPage() {
     return counts
   }, [items])
 
-  const loading = notifications.isPending
-  const failed = notifications.isError && !notifications.data
-  /** Counts and bulk actions only mean something once the API has answered with a list. */
-  const ready = !loading && !failed
+  /** Counts and bulk actions only mean something once there is a list. */
+  const ready = notifications !== undefined
+  const failed = !ready && sync.state === 'failed'
+  const loading = !ready && !failed
 
   let list: ReactNode
   if (loading) {
     list = <NotificationListLoading />
   } else if (failed) {
-    list = <ErrorState className={styles.state} title="Notifications could not be loaded" onRetry={() => void notifications.refetch()} />
+    list = <ErrorState className={styles.state} title="Notifications could not be loaded" onRetry={sync.retry} />
   } else if (items.length === 0) {
     list = (
       <EmptyState
@@ -239,14 +189,17 @@ export function InboxPage() {
     )
   } else {
     list = (
-      <NotificationList
-        items={visible}
-        selectedId={selectedId}
-        onOpen={open}
-        onOpenIssue={openIssue}
-        onSetUnread={setUnread}
-        onDelete={remove}
-      />
+      <>
+        <NotificationList
+          items={visible.slice(0, LISTED)}
+          selectedId={selectedId}
+          onOpen={open}
+          onOpenIssue={openIssue}
+          onSetUnread={setUnread}
+          onDelete={remove}
+        />
+        {visible.length > LISTED && <p className={styles.more}>Only the {LISTED} newest are listed. Narrow the filters to see others.</p>}
+      </>
     )
   }
 
@@ -413,8 +366,8 @@ export function InboxPage() {
         </div>
       </div>
 
-      {notifications.isError && notifications.data && (
-        <InlineError className={styles.alert} onRetry={() => void notifications.refetch()}>
+      {ready && sync.error && (
+        <InlineError className={styles.alert} onRetry={sync.retry}>
           Your inbox could not be refreshed.
         </InlineError>
       )}

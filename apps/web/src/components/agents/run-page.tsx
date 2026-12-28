@@ -31,10 +31,11 @@ import { EmptyState } from '@/components/ui/empty-state/empty-state'
 import { ErrorState, InlineError } from '@/components/ui/error-state'
 import { Icon, StopGlyph } from '@/components/ui/lib/icons'
 import { Property, PropertyList, PropertySection } from '@/components/ui/property'
-import { type AgentRun, type RunLog as Log, type RunPull, type RunReview, agentRunQuery, isActive, issueAgentsQuery, runLogQuery, runProtectionQuery } from '@/lib/api/agents'
+import { type AgentRun, type RunLog as Log, type RunPull, type RunReview, isActive, runLogQuery, runProtectionQuery } from '@/lib/api/agents'
 import { NotFoundError, messageOf } from '@/lib/api/client'
 import { ago } from '@/lib/dates'
 import { useSession, useViewer } from '@/lib/session'
+import { useIssue } from '@/lib/sync'
 import { ConnectClaude, useNeedsSignIn } from './connect-claude'
 import { HowToProtect, isWarned } from './protection-note'
 import { RunLog } from './run-log'
@@ -45,10 +46,11 @@ import { SendBack } from './send-back'
 import { StartDialog } from './start-dialog'
 import { StopDialog, useStopQuestion } from './stop-dialog'
 import { UnclearPush } from './unclear-push'
+import { useAgentRun, useIssueAgents } from './use-agents'
 
 /** One run of an agent: its state and what to do about it, then everything it said and did. */
 export function RunPage({ runId }: { runId: string }) {
-  const query = useQuery(agentRunQuery(runId, useViewer()))
+  const query = useAgentRun(runId)
   // Asked for together with the run, which it would otherwise wait for. `Run` is what shows it.
   useQuery({ ...runLogQuery(runId, useViewer()), notifyOnChangeProps: [] })
   const run = query.data
@@ -107,6 +109,7 @@ export function RunPage({ runId }: { runId: string }) {
 function Run({ run }: { run: AgentRun }) {
   const log = useQuery(runLogQuery(run.id, useViewer()))
   const session = useSession()
+  const issue = useIssue(run.issue?.key ?? '') ?? run.issue
   const { label, tone } = stateOf(run)
   const summary = log.data && !log.data.hidden ? summaryOf(run, log.data) : null
   const isStarter = run.starter !== null && run.starter.id === session?.user.id
@@ -118,7 +121,7 @@ function Run({ run }: { run: AgentRun }) {
       side={<Side run={run} log={log.data} />}
       head={
         <>
-          <h1 className={detailTitle}>{run.review ? `Review of ${run.review.pullRequest?.title ?? `pull request #${run.review.number}`}` : (run.issue?.title ?? `Work on ${run.issueKey}`)}</h1>
+          <h1 className={detailTitle}>{run.review ? `Review of ${run.review.pullRequest?.title ?? `pull request #${run.review.number}`}` : (issue?.title ?? `Work on ${run.issueKey}`)}</h1>
           <DetailFacts>
             <Badge tone={tone} dot pill>
               {label}
@@ -359,7 +362,7 @@ function SendBackTo({ pulls }: { pulls: RunPull[] }) {
 /** Another run on the same issue, for whoever presses it and with their own accounts. */
 function StartAgain({ issueKey }: { issueKey: string }) {
   const navigate = useNavigate()
-  const agents = useQuery(issueAgentsQuery(issueKey, useViewer())).data
+  const agents = useIssueAgents(issueKey).data
   const [isStarting, setIsStarting] = useState(false)
   // While another one is at it, that is the one to look at.
   if (!agents?.isOn || agents.repositories.length === 0 || (agents.run && isActive(agents.run))) return null

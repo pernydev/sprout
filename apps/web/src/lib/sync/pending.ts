@@ -1,9 +1,6 @@
 /**
  * What was changed here and the copy does not have yet. It lies on top of the rows and never touches them, so
  * taking one change back leaves every other in place, whatever came in between.
- *
- * TanStack DB could do this as well, but taking back a change there also takes back later ones to the same row,
- * and it holds back what the API sends for as long as a change is on its way.
  */
 import type { Attachment } from '@/lib/types'
 import { type AnyRow, type Entity, type Rows, forEntities } from './rows'

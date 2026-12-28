@@ -1,9 +1,10 @@
 import { Cancel01Icon, Copy01Icon, GitBranchIcon, PlusSignIcon, RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useState, type ComponentProps } from 'react'
+import { useMemo, useState, type ComponentProps } from 'react'
 import { PullAgent } from '@/components/agents/pull-agent'
 import { AgentReviewer, AskAgent } from '@/components/agents/pull-review'
+import { usePullReviews } from '@/components/agents/use-agents'
 import { StatusGlyph } from '@/components/issues/issue-meta'
 import issueStyles from '@/components/issues/issue-properties.module.css'
 import { Avatar } from '@/components/ui/avatar/avatar'
@@ -12,14 +13,13 @@ import { MultiMenu } from '@/components/ui/option-menu'
 import { PropertySection } from '@/components/ui/property'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
 import { useCopy } from '@/hooks/use-copy'
-import { pullReviewsQuery } from '@/lib/api/agents'
 import { messageOf } from '@/lib/api/client'
 import { type PullRequest, checksQuery, choicesQuery, useLinkIssue } from '@/lib/api/pull-requests'
-import { issuesQuery } from '@/lib/api/queries'
-import { useViewer } from '@/lib/session'
+import { useIssues } from '@/lib/sync'
 import { PickDialog } from './pick-dialog'
 import { CHECKS_LABEL, CheckGlyph } from './pull-meta'
 import styles from './pull-properties.module.css'
+import { asCopied } from './pull-search'
 import type { PullActions } from './use-pull'
 
 const REVIEWER_STATE = { pending: 'Waiting', approved: 'Approved', changes_requested: 'Asked for changes', commented: 'Commented' } as const
@@ -37,7 +37,7 @@ function Reviewers({ pull, actions }: { pull: PullRequest; actions: PullActions 
   const [isChoosing, setIsChoosing] = useState(false)
   const choices = useQuery({ ...choicesQuery(pull.id), enabled: isChoosing })
   const [picked, setPicked] = useState<string[] | null>(null)
-  const agents = useQuery(pullReviewsQuery(pull.id, useViewer())).data
+  const agents = usePullReviews(pull.id).data
   const waiting = pull.reviewers.filter(({ state }) => state === 'pending')
   const people = (choices.data?.reviewers ?? []).filter(({ id }) => id !== pull.author?.id)
 
@@ -225,13 +225,22 @@ function Branches({ pull }: { pull: PullRequest }) {
 
 function Issues({ pull }: { pull: PullRequest }) {
   const [isPicking, setIsPicking] = useState(false)
-  const issues = useQuery({ ...issuesQuery(), enabled: isPicking })
-  const link = useLinkIssue(pull.id)
-  const unlink = useLinkIssue(pull.id, 'The issue could not be unlinked. Try again.')
+  const issues = useIssues()
+  const linked = asCopied(pull.issues, issues)
+  const others = useMemo(
+    () =>
+      issues
+        ?.filter((issue) => !pull.issues.some(({ id }) => id === issue.id))
+        .reverse()
+        .map((issue) => ({ id: issue.id, name: issue.key, title: issue.title, icon: <StatusGlyph status={issue.status} /> })),
+    [issues, pull.issues],
+  )
+  const link = useLinkIssue()
+  const unlink = useLinkIssue('The issue could not be unlinked. Try again.')
   return (
     <PropertySection id="pull-issues" title="Issues">
       <ul className={styles.list}>
-        {pull.issues.map((issue) => (
+        {linked.map((issue) => (
           <li key={issue.key} className={styles.item}>
             <Link to="/issues/$issueKey" params={{ issueKey: issue.key }} className={`${issueStyles.ref} ${styles.issue}`} title={issue.title}>
               <StatusGlyph status={issue.status} />
@@ -244,13 +253,13 @@ function Issues({ pull }: { pull: PullRequest }) {
               aria-label={`Unlink ${issue.key}`}
               title="Unlink"
               disabled={unlink.isPending}
-              onClick={() => unlink.mutate({ key: issue.key, linked: false })}
+              onClick={() => unlink.mutate({ pullRequestId: pull.id, issueId: issue.id ?? issue.key, linked: false })}
             >
               <Icon icon={Cancel01Icon} size={14} />
             </button>
           </li>
         ))}
-        {pull.issues.length === 0 && (
+        {linked.length === 0 && (
           <li className={issueStyles.muted}>Not linked to any. Mention an issue's key in the title or branch, or link one here.</li>
         )}
       </ul>
@@ -264,12 +273,9 @@ function Issues({ pull }: { pull: PullRequest }) {
         title="Link an issue"
         description="It then shows this pull request, and those responsible for it hear when this is merged or closed."
         placeholder="Search issues"
-        items={issues.data
-          ?.filter((issue) => !pull.issues.some(({ key }) => key === issue.key))
-          .reverse()
-          .map((issue) => ({ id: issue.key, name: issue.key, title: issue.title, icon: <StatusGlyph status={issue.status} /> }))}
+        items={others}
         error={link.isError ? messageOf(link.error, 'It could not be linked. Try again.') : null}
-        onPick={(key) => link.mutate({ key, linked: true }, { onSuccess: () => setIsPicking(false) })}
+        onPick={(issueId) => link.mutate({ pullRequestId: pull.id, issueId, linked: true }, { onSuccess: () => setIsPicking(false) })}
       />
     </PropertySection>
   )

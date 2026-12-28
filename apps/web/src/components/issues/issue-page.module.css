@@ -1,5 +1,6 @@
 .crumbTeam { display: inline-flex; min-width: 0; align-items: center; gap: 8px; color: var(--text-secondary); }
 .crumbTeamName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loadingText { display: grid; gap: 8px; }
 .newComment { margin-top: 4px; padding-left: 40px; }
 
 @container (max-width: 820px) {

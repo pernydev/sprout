@@ -1,5 +1,4 @@
 import { ArrowUpRight01Icon, Delete02Icon, Mail01Icon, Search01Icon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { PRIORITY_LABEL, PriorityGlyph, StatusGlyph, categoryOf } from '@/components/issues/issue-meta'
@@ -7,13 +6,13 @@ import { Markdown } from '@/components/markdown/markdown'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import { InlineError } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
-import { NotFoundError, type IssueNotification } from '@/lib/api/client'
-import { issueQuery, membersQuery, statusesQuery, teamsQuery } from '@/lib/api/queries'
+import { NotFoundError } from '@/lib/api/client'
 import { plainText } from '@/lib/plain-text'
 import { currentUserName } from '@/lib/session'
+import { useIssueDetail, useMembers, useStatuses, useTeams } from '@/lib/sync'
 import type { Issue } from '@/lib/types'
 import styles from './issue-preview.module.css'
-import { findComment, verbFor } from './notifications'
+import { type IssueNews, findComment, verbFor } from './notifications'
 import { BarButton, EventHeader, PreviewBar } from './preview-parts'
 
 function describeEvent(event: Issue['activity'][number]) {
@@ -86,20 +85,20 @@ export function IssuePreview({
   onMarkUnread,
   onDelete,
 }: {
-  notification: IssueNotification
+  notification: IssueNews
   onBack: () => void
   onMarkUnread: () => void
   onDelete: () => void
 }) {
   const key = notification.issue.key
-  // What was loaded a moment ago may be from before this happened.
-  const issue = useQuery({ ...issueQuery(key), refetchOnMount: 'always' })
-  const team = useQuery(teamsQuery).data?.find((candidate) => candidate.id === issue.data?.teamId)
-  const members = useQuery(membersQuery).data
-  const comment = findComment(issue.data, notification)
-  const statuses = useQuery(statusesQuery).data ?? []
-  const missing = issue.error instanceof NotFoundError
-  const status = issue.data?.status ?? notification.issue.status
+  const { issue, isRead, error, retry } = useIssueDetail(key)
+  const team = useTeams()?.find((candidate) => candidate.id === issue?.teamId)
+  const members = useMembers()
+  const statuses = useStatuses() ?? []
+  const comment = findComment(issue, notification)
+  const words = comment?.body ?? notification.excerpt
+  const missing = issue === null || error instanceof NotFoundError
+  const status = issue?.status ?? notification.issue.status
 
   const openIssue = (
     <Link to="/issues/$issueKey" params={{ issueKey: key }} className={styles.openIssue} data-primary="">
@@ -119,16 +118,11 @@ export function IssuePreview({
             {comment.parent.body && <span className={styles.replyToBody}>: {plainText(comment.parent.body)}</span>}
           </p>
         )}
-        {comment ? (
+        {words && (
           <blockquote className={`${styles.quote} ${styles.markdownQuote}`}>
-            <Markdown breaks members={members}>{comment.body}</Markdown>
+            <Markdown breaks members={members}>{words}</Markdown>
           </blockquote>
-        ) : issue.isPending ? (
-          <div className={styles.quote} aria-hidden="true">
-            <span className={styles.placeholder} style={{ width: '86%' }} />
-            <span className={styles.placeholder} style={{ width: '60%' }} />
-          </div>
-        ) : null}
+        )}
       </>
     )
   } else if (notification.type === 'status') {
@@ -180,64 +174,68 @@ export function IssuePreview({
               <Icon icon={Search01Icon} size={16} />
               <p>This issue no longer exists. It may have been deleted.</p>
             </div>
-          ) : issue.isError ? (
-            <InlineError onRetry={() => void issue.refetch()}>The issue could not be loaded.</InlineError>
           ) : (
             <section className={styles.issue} aria-label="Issue">
-              <h2 className={styles.issueTitle}>{issue.data?.title ?? notification.issue.title}</h2>
-              {issue.data ? (
+              <h2 className={styles.issueTitle}>{issue?.title ?? notification.issue.title}</h2>
+              {issue && (
                 <>
                   <dl className={styles.meta}>
                     <div className={styles.metaItem}>
                       <dt>Status</dt>
                       <dd>
-                        <StatusGlyph status={issue.data.status} />
-                        {issue.data.statusName}
+                        <StatusGlyph status={issue.status} />
+                        {issue.statusName}
                       </dd>
                     </div>
                     <div className={styles.metaItem}>
                       <dt>Priority</dt>
                       <dd>
-                        <PriorityGlyph priority={issue.data.priority} />
-                        {PRIORITY_LABEL[issue.data.priority]}
+                        <PriorityGlyph priority={issue.priority} />
+                        {PRIORITY_LABEL[issue.priority]}
                       </dd>
                     </div>
                     <div className={styles.metaItem}>
                       <dt>Assignee</dt>
                       <dd>
-                        {issue.data.assignee ? (
+                        {issue.assignee ? (
                           <>
-                            <Avatar name={issue.data.assignee.name} size="sm" className={styles.metaAvatar} />
-                            {issue.data.assignee.name}
+                            <Avatar name={issue.assignee.name} size="sm" className={styles.metaAvatar} />
+                            {issue.assignee.name}
                           </>
                         ) : (
                           'Unassigned'
                         )}
                       </dd>
                     </div>
-                    {issue.data.project && (
+                    {issue.project && (
                       <div className={styles.metaItem}>
                         <dt>Project</dt>
-                        <dd>{issue.data.project.name}</dd>
+                        <dd>{issue.project.name}</dd>
                       </div>
                     )}
                   </dl>
-                  {issue.data.labels.length > 0 && (
+                  {issue.labels.length > 0 && (
                     <ul className={styles.labels} aria-label="Labels">
-                      {issue.data.labels.map((label) => (
+                      {issue.labels.map((label) => (
                         <li key={label.id} className={styles.label}>
                           {label.name}
                         </li>
                       ))}
                     </ul>
                   )}
-                  {issue.data.description.trim() ? (
-                    <Markdown breaks members={members} className={styles.description}>{issue.data.description}</Markdown>
+                </>
+              )}
+              {issue && isRead ? (
+                <>
+                  {issue.description.trim() ? (
+                    <Markdown breaks members={members} className={styles.description}>{issue.description}</Markdown>
                   ) : (
                     <p className={styles.descriptionEmpty}>No description.</p>
                   )}
-                  <RecentActivity issue={issue.data} />
+                  <RecentActivity issue={issue} />
                 </>
+              ) : error ? (
+                <InlineError onRetry={retry}>The rest of the issue could not be loaded.</InlineError>
               ) : (
                 <div className={styles.issueLoading} aria-busy="true" aria-label="Loading issue">
                   <span className={styles.placeholder} style={{ width: '70%' }} />

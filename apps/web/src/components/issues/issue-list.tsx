@@ -6,12 +6,13 @@ import { Icon } from '@/components/ui/lib/icons'
 import { rowMotion } from '@/components/ui/row-motion'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
 import type { IssuePatch } from '@/lib/api/client'
-import { useUpdateListedIssue } from '@/lib/api/queries'
 import { formatDeadline } from '@/lib/dates'
+import { useUpdateListedIssue } from '@/lib/sync'
 import type { ListedIssue } from '@/lib/types'
 import styles from './issue-list.module.css'
 import { ISSUE_GROUP_ORDER, StatusGlyph, type IssueSort, isOverdue, sortIssues } from './issue-meta'
 import { AssigneePicker, PriorityPicker, StatusPicker } from './issue-pickers'
+import { newIssues, useIssueAddress } from './new-issues'
 
 /**
  * At most two labels on a row; the rest are summed up as "+N" with every name in its tooltip.
@@ -111,8 +112,14 @@ export function IssueRowLayout({
 }
 
 function IssueRow({ issue }: { issue: ListedIssue }) {
+  const { key, id = key } = issue
   const update = useUpdateListedIssue()
-  const change = (patch: IssuePatch) => update.mutate({ key: issue.key, patch })
+  const address = useIssueAddress(issue)
+
+  function change(patch: IssuePatch) {
+    newIssues.amend(id, patch)
+    update.mutate({ id, patch })
+  }
   return (
     <IssueRowLayout
       issue={issue}
@@ -120,7 +127,7 @@ function IssueRow({ issue }: { issue: ListedIssue }) {
       status={<StatusPicker issue={issue} onChange={change} />}
       assignee={<AssigneePicker value={issue.assignee} onChange={(assignee) => change({ assignee })} />}
       link={
-        <Link to="/issues/$issueKey" params={{ issueKey: issue.key }} className={styles.issueTitle}>
+        <Link to="/issues/$issueKey" params={{ issueKey: address }} className={styles.issueTitle}>
           {issue.title}
         </Link>
       }
@@ -160,7 +167,7 @@ function Group({
       <ul className={styles.rows}>
         <AnimatePresence initial={false} mode="popLayout">
           {issues.map((issue) => (
-            <Row key={issue.key} issue={issue} />
+            <Row key={issue.id ?? issue.key} issue={issue} />
           ))}
         </AnimatePresence>
       </ul>

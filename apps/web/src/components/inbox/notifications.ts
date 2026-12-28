@@ -1,8 +1,13 @@
-import type { AgentNotification, InboxNotification, IssueNotification, PullRequestEvent, PullRequestNotification } from '@/lib/api/client'
+import type { AgentNotification, IssueNotification, PullRequestEvent, PullRequestNotification } from '@/lib/api/client'
+import { plainText } from '@/lib/plain-text'
+import type { SyncedNotification } from '@/lib/sync'
 import type { Issue, IssueStatus, PullRequestState } from '@/lib/types'
 import { AGENT_VERDICT, reasonText } from '@/components/agents/runs'
 
-export const NOTIFICATION_TYPES: { value: InboxNotification['type']; label: string }[] = [
+/** News about an issue, with how the comment starts if it is about one. */
+export type IssueNews = Extract<SyncedNotification, IssueNotification>
+
+export const NOTIFICATION_TYPES: { value: SyncedNotification['type']; label: string }[] = [
   { value: 'assignment', label: 'Assignments' },
   { value: 'mention', label: 'Mentions' },
   { value: 'comment', label: 'Comments' },
@@ -11,10 +16,10 @@ export const NOTIFICATION_TYPES: { value: InboxNotification['type']; label: stri
   { value: 'agent', label: 'Agents' },
 ]
 
-/** One row in the list: a notification from the API, shaped for display. */
+/** One row in the list: a notification, shaped for display. */
 export interface InboxItem {
   id: string
-  type: InboxNotification['type']
+  type: SyncedNotification['type']
   actor: string
   /** What happened, phrased to follow the actor's name ("commented", "moved to Done"). */
   verb: string
@@ -78,8 +83,39 @@ export function verbFor(notification: IssueNotification) {
   return notification.isReply ? 'replied' : 'commented'
 }
 
+export function toItem(notification: SyncedNotification): InboxItem {
+  const common = { id: notification.id, type: notification.type, time: notification.time, unread: !notification.read }
+  if (notification.type === 'agent') {
+    const { run, issue } = notification
+    return {
+      ...common,
+      actor: 'Your agent',
+      verb: describeRun(notification),
+      ref: run.issueKey,
+      title: issue?.title ?? (run.kind === 'review' ? runTitle(notification) : 'Deleted issue'),
+      status: issue?.status,
+      runId: run.id,
+      excerpt: describeRunEnd(notification) ?? (run.pullRequest && run.kind === 'work' ? `Opened draft pull request #${run.pullRequest.number}.` : undefined),
+    }
+  }
+  if (notification.type === 'pull_request') {
+    const { id, state, number, title } = notification.pullRequest
+    return { ...common, ...describePullEvent(notification), ref: `#${number}`, title, pull: { id, state } }
+  }
+  const { actor, issue, excerpt } = notification
+  return {
+    ...common,
+    actor,
+    verb: verbFor(notification),
+    ref: issue.key,
+    title: issue.title,
+    status: issue.status,
+    excerpt: notification.type === 'comment' || notification.type === 'mention' ? plainText(excerpt ?? '') : undefined,
+  }
+}
+
 /** The comment or reply that a notification is about, if it is about one that has text. */
-export function findComment(issue: Issue | undefined, { eventId }: Pick<IssueNotification, 'eventId'>) {
+export function findComment(issue: Pick<Issue, 'activity'> | null | undefined, { eventId }: Pick<IssueNotification, 'eventId'>) {
   for (const event of issue?.activity ?? []) {
     if (event.id === eventId) return event.body ? { body: event.body } : undefined
     const reply = event.replies?.find(({ id }) => id === eventId)

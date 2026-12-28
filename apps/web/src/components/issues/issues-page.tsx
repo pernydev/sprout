@@ -1,6 +1,5 @@
 import { PlusSignIcon, Search01Icon, Task01Icon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { CreateButton } from '@/components/page/create-button'
 import { ListContent, ListPage, listState } from '@/components/page/list-page'
 import { Button } from '@/components/ui/button/button'
@@ -9,11 +8,13 @@ import { ErrorState } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
 import { useSearchShortcut } from '@/hooks/use-search-shortcut'
 import type { Team } from '@/lib/api/client'
-import { issuesQuery } from '@/lib/api/queries'
+import { type SyncedIssue, useIssues, useSyncStatus } from '@/lib/sync'
 import { CreateIssueDialog } from './create-issue-dialog'
 import { IssueToolbar, useIssueFiltersInAddress } from './issue-filters'
 import { IssueList, IssueListLoading } from './issue-list'
 import type { IssueSearch } from './issue-search'
+
+const NO_ISSUES: SyncedIssue[] = []
 
 /** Every issue in the workspace, or in one team, grouped by status, with search, filters and sorting. */
 export function IssuesPage({
@@ -26,19 +27,20 @@ export function IssuesPage({
   onSearch: (change: IssueSearch) => void
   team?: Team
 }) {
-  const issues = useQuery(issuesQuery(team?.id))
+  const issues = useIssues({ teamId: team?.id })
+  const { state, retry } = useSyncStatus()
   const [creating, setCreating] = useState<{ statusId?: string } | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   useSearchShortcut(searchRef)
 
-  const all = useMemo(() => issues.data ?? [], [issues.data])
+  const all = issues ?? NO_ISSUES
   const filters = useIssueFiltersInAddress(all, search, onSearch)
 
   let body
-  if (issues.isPending) {
+  if (!issues && state !== 'failed') {
     body = <IssueListLoading />
-  } else if (issues.isError) {
-    body = <ErrorState className={listState} title="Issues could not be loaded" onRetry={() => void issues.refetch()} />
+  } else if (!issues) {
+    body = <ErrorState className={listState} title="Issues could not be loaded" onRetry={retry} />
   } else if (all.length === 0) {
     body = (
       <EmptyState
@@ -76,7 +78,7 @@ export function IssuesPage({
     <ListPage
       title="Issues"
       team={team}
-      count={issues.isSuccess ? (filters.narrowed ? `${filters.visible.length} of ${all.length}` : all.length) : undefined}
+      count={issues && (filters.narrowed ? `${filters.visible.length} of ${all.length}` : all.length)}
       actions={<CreateButton label="New issue" onClick={() => setCreating({})} />}
     >
       <IssueToolbar issues={all} state={filters} searchLabel="Search issues" searchRef={searchRef} />

@@ -28,14 +28,6 @@ export const ISSUE_GROUP_ORDER: IssueStatus[] = ['in_progress', 'todo', 'backlog
 /** Menu order: no priority first, then most to least urgent. */
 export const PRIORITY_ORDER: IssuePriority[] = ['none', 'urgent', 'high', 'medium', 'low']
 
-/** What an issue shows of its status. */
-export const statusFields = ({ id, name, category, position }: WorkspaceStatus) => ({
-  status: category,
-  statusId: id,
-  statusName: name,
-  statusPosition: position,
-})
-
 /** The category of the status an issue was once moved to. Unknown if that has since been renamed or deleted. */
 export const categoryOf = (name: string | null | undefined, statuses: WorkspaceStatus[]) =>
   statuses.find((status) => status.name === name)?.category ?? ISSUE_STATUS_ORDER.find((category) => ISSUE_STATUS_LABEL[category] === name)

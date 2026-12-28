@@ -18,7 +18,9 @@ import {
   DetailPage,
   HeaderActions,
   HeaderMenuButton,
+  Placeholder,
   detailState,
+  detailTitle,
 } from '@/components/page/detail-page'
 import { PageNotice } from '@/components/page/page-notice'
 import { ActionItem, ActionMenu, ActionSeparator } from '@/components/ui/action-menu'
@@ -29,11 +31,12 @@ import { ErrorState } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
 import SegmentedControl from '@/components/ui/segmented-control/segmented-control'
 import { NotFoundError, messageOf } from '@/lib/api/client'
-import { type PullRequest, preloadFiles, pullRequestQuery, useRefreshPullRequest } from '@/lib/api/pull-requests'
+import { type PullRequest, type PullRequestSummary, preloadFiles, pullRequestQuery, useRefreshPullRequest } from '@/lib/api/pull-requests'
+import { usePullRequest, useSyncStatus } from '@/lib/sync'
 import { AccountChanged, ActingAs } from './acting-as'
 import { loadDiffTab } from './load-diff-tab'
 import { MergeDialog, type MergeKind } from './merge-dialog'
-import { Overview } from './overview'
+import { Overview, PullFacts } from './overview'
 import styles from './pull-request-page.module.css'
 import { ReviewDialog } from './review-dialog'
 import { useReviewDraft } from './review-draft'
@@ -47,6 +50,52 @@ const PRELOAD_FILES = 300
 const savesData = () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
 
 export type PullTab = 'overview' | 'diff'
+
+/** `pull` is undefined while nothing is known about it. */
+function Crumbs({ pull }: { pull?: PullRequestSummary }) {
+  return (
+    <>
+      <BackLink to="/pull-requests" aria-label="Back to pull requests">
+        Pull requests
+      </BackLink>
+      {pull && (
+        <>
+          <CrumbSeparator />
+          <span className={styles.crumbRepository} title={pull.repository.name}>
+            {pull.repository.name}
+          </span>
+          <CurrentCrumb>#{pull.number}</CurrentCrumb>
+        </>
+      )}
+    </>
+  )
+}
+
+/** While it is being read: what the copy of the workspace has of it. */
+function Loading({ pullRequestId, tab }: { pullRequestId: string; tab: PullTab }) {
+  const known = usePullRequest(pullRequestId)
+  return (
+    <DetailPage title={known ? `#${known.number} ${known.title}` : 'Pull request'}>
+      <DetailHeader isFull crumbs={<Crumbs pull={known} />} />
+      <DetailLoading
+        label="Loading pull request"
+        head={
+          known &&
+          tab === 'overview' && (
+            <>
+              <h1 className={detailTitle}>{known.title}</h1>
+              <PullFacts pull={known} />
+              <div className={styles.loadingText}>
+                <Placeholder width="92%" />
+                <Placeholder width="78%" />
+              </div>
+            </>
+          )
+        }
+      />
+    </DetailPage>
+  )
+}
 
 function Loaded({ pull, tab, file }: { pull: PullRequest; tab: PullTab; file?: string }) {
   const navigate = useNavigate()
@@ -105,21 +154,7 @@ function Loaded({ pull, tab, file }: { pull: PullRequest; tab: PullTab; file?: s
 
   return (
     <>
-      <DetailHeader
-        isFull
-        crumbs={
-          <>
-            <BackLink to="/pull-requests" aria-label="Back to pull requests">
-              Pull requests
-            </BackLink>
-            <CrumbSeparator />
-            <span className={styles.crumbRepository} title={pull.repository.name}>
-              {pull.repository.name}
-            </span>
-            <CurrentCrumb>#{pull.number}</CurrentCrumb>
-          </>
-        }
-      >
+      <DetailHeader isFull crumbs={<Crumbs pull={pull} />}>
         <SegmentedControl
           label="View"
           fullWidth
@@ -228,7 +263,7 @@ export function PullRequestPage({
   file?: string
 }) {
   const navigate = useNavigate()
-  const pull = useQuery(pullRequestQuery(pullRequestId))
+  const pull = useQuery(pullRequestQuery(pullRequestId, useSyncStatus().isLive))
   const missing = pull.error instanceof NotFoundError
   // Not from an earlier visit either, once it is no longer shown here.
   if (pull.data && !missing) {
@@ -238,19 +273,11 @@ export function PullRequestPage({
       </DetailPage>
     )
   }
+  if (pull.isPending) return <Loading pullRequestId={pullRequestId} tab={tab} />
   return (
     <DetailPage title={missing ? 'Not found' : 'Pull request'}>
-      <DetailHeader
-        isFull
-        crumbs={
-          <BackLink to="/pull-requests" aria-label="Back to pull requests">
-            Pull requests
-          </BackLink>
-        }
-      />
-      {pull.isPending ? (
-        <DetailLoading label="Loading pull request" />
-      ) : missing ? (
+      <DetailHeader isFull crumbs={<Crumbs />} />
+      {missing ? (
         <EmptyState
           className={detailState}
           icon={<Icon icon={Search01Icon} size={20} />}

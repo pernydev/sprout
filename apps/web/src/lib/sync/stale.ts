@@ -4,6 +4,9 @@ import type { PullRequest } from '@/lib/api/pull-requests'
 import type { Applied } from './copy'
 import type { Rows } from './rows'
 
+/** The parts of the queries about agents that follow from the rows of runs and pull requests. */
+const ABOUT_RUNS = ['run', 'issue', 'pull', 'reviews']
+
 /**
  * Tells of each query whether its answer may be another one by now. `keyOf` finds the key of an issue that did
  * not change itself.
@@ -30,10 +33,12 @@ export function staleAfter({ changed, hasRuns }: Applied, viewer: string, keyOf:
   return ([kind, part, id]: QueryKey, data?: unknown): boolean =>
     (kind === 'issues' && part === 'detail' && issues.has(id as string)) ||
     (kind === 'pull-requests' && part === 'detail' && (pulls.has(id as string) || isAboutMoved(data as Partial<PullRequest> | undefined))) ||
-    (kind === 'agents' && part === viewer && (hasRuns || pulls.size > 0))
+    (kind === 'agents' && part === viewer && ABOUT_RUNS.includes(id as string) && (hasRuns || pulls.size > 0))
 }
 
-export function readAgain(client: QueryClient, viewer: string, applied: Applied, keyOf: (issueId: string) => string | undefined) {
+export async function readAgain(client: QueryClient, viewer: string, applied: Applied, keyOf: (issueId: string) => string | undefined) {
   const isStale = staleAfter(applied, viewer, keyOf)
-  void client.invalidateQueries({ predicate: ({ queryKey, state }) => isStale(queryKey, state.data) })
+  // A first answer that is on its way can be from before the change, and would be taken for a new one.
+  await client.cancelQueries({ predicate: ({ queryKey, state }) => state.data === undefined && isStale(queryKey) })
+  await client.invalidateQueries({ predicate: ({ queryKey, state }) => isStale(queryKey, state.data) })
 }

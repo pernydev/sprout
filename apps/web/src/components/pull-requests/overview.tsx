@@ -9,7 +9,7 @@ import { EditableText } from '@/components/ui/editable-text'
 import { InlineError } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
 import { messageOf } from '@/lib/api/client'
-import { type PullRequest, conversationQuery } from '@/lib/api/pull-requests'
+import { type PullRequest, type PullRequestSummary, conversationQuery } from '@/lib/api/pull-requests'
 import { ago } from '@/lib/dates'
 import { ActingProblem } from './acting-as'
 import { MergeBox } from './merge-box'
@@ -19,6 +19,18 @@ import { PullProperties } from './pull-properties'
 import styles from './pull-request-page.module.css'
 import { Timeline } from './timeline'
 import type { PullActions } from './use-pull'
+
+export function PullFacts({ pull }: { pull: PullRequestSummary }) {
+  return (
+    <DetailFacts>
+      <PullStatePill state={pull.state} />
+      <span>
+        {pull.author?.name ?? 'Deleted account'} opened it {ago(pull.openedAt)}
+      </span>
+      <LineCount pull={pull} />
+    </DetailFacts>
+  )
+}
 
 /** What it is about, what people say, and how far it is. */
 export function Overview({ pull, actions, onMerge }: { pull: PullRequest; actions: PullActions; onMerge: (kind: MergeKind) => void }) {
@@ -45,13 +57,7 @@ export function Overview({ pull, actions, onMerge }: { pull: PullRequest; action
           ) : (
             <h1 className={detailTitle}>{pull.title}</h1>
           )}
-          <DetailFacts>
-            <PullStatePill state={pull.state} />
-            <span>
-              {pull.author?.name ?? 'Deleted account'} opened it {ago(pull.openedAt)}
-            </span>
-            <LineCount pull={pull} />
-          </DetailFacts>
+          <PullFacts pull={pull} />
           {isEditing ? (
             <TextComposer
               autoFocus

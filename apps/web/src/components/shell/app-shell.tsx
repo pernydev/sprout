@@ -1,6 +1,9 @@
+import { issueAddressIn } from '@/components/issues/opened-issue'
+import { RefusedIssueDialog } from '@/components/issues/refused-issue'
+import { useKeyAsAddress, useOpenedIssue } from '@/components/issues/use-opened-issue'
 import { CreateTeamDialog } from '@/components/teams/create-team-dialog'
 import { MotionConfig } from 'motion/react'
-import { useLocation } from '@tanstack/react-router'
+import { useLocation, useMatches } from '@tanstack/react-router'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Drawer, DrawerContent } from '@/components/ui/drawer/drawer'
 import { Toasts } from '@/components/ui/toasts'
@@ -33,6 +36,10 @@ export function AppShell({
   }, [collapsed])
 
   const path = useLocation({ select: location => location.pathname })
+  // The page on the screen, which stays until the next one can be shown.
+  const shownPath = useMatches({ select: matches => matches.at(-1)?.pathname ?? '' })
+  const issue = useOpenedIssue(issueAddressIn(shownPath))
+  useKeyAsAddress(issue, path)
   useEffect(() => setNavOpen(false), [path])
   useEffect(() => {
     function toggle(event: KeyboardEvent) {
@@ -54,7 +61,7 @@ export function AppShell({
       <main className={styles.panel}>
         <NavigationProvider value={() => setNavOpen(true)}>
           <MotionConfig reducedMotion="user">
-            <div className={styles.screen} key={active ? path : path.split('/')[1]}>{children}</div>
+            <div className={styles.screen} key={issue.address ? issue.screen : active ? shownPath : shownPath.split('/')[1]}>{children}</div>
           </MotionConfig>
         </NavigationProvider>
       </main>
@@ -65,6 +72,7 @@ export function AppShell({
         </DrawerContent>
       </Drawer>
       <CreateTeamDialog open={creating} onOpenChange={setCreating} />
+      <RefusedIssueDialog openedId={issue.id} />
       <MotionConfig reducedMotion="user">
         <Toasts />
       </MotionConfig>

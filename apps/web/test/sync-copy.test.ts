@@ -1,6 +1,7 @@
 /** The copy of a workspace: answers in any order, what pages are shown of it, and what stays the same object. */
 import assert from 'node:assert/strict'
 import { after, describe, test } from 'node:test'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { createRandom, day, everything, issue, label, member, news, openModules, project, pull, repository, status, team } from './sync-helpers.ts'
 
 const modules = await openModules()
@@ -8,7 +9,7 @@ after(() => modules.close())
 const { createCopy } = await modules.load('sync/copy.ts')
 const { createViews } = await modules.load('sync/views.ts')
 const { compareText } = await modules.load('sync/order.ts')
-const { staleAfter } = await modules.load('sync/stale.ts')
+const { readAgain, staleAfter } = await modules.load('sync/stale.ts')
 const { withDetail } = await modules.load('sync/detail.ts')
 
 function open(rows: Record<string, unknown[]> = {}) {
@@ -249,6 +250,25 @@ describe('what is read again', () => {
     assert.equal(isStale({ pull: [pull('a', { issueIds: ['1'], state: 'merged' })] }), true)
     assert.equal(isStale({ team: [team('eng', { closeOnMerge: true })] }), true)
     assert.equal(isStale({ team: [team('eng', { nextIssueNumber: 9 })] }), false)
+  })
+  test('a first answer that is on its way when something changes is not taken for a new one', async () => {
+    const client = new QueryClient()
+    const answers: ((value: string) => void)[] = []
+    const observer = new QueryObserver(client, { queryKey: ['agents', 'ada.team', 'run', 'x'], queryFn: () => new Promise<string>((resolve) => answers.push(resolve)), staleTime: 30_000 })
+    const stop = observer.subscribe(() => {})
+    const reading = readAgain(client, 'ada.team', open(rows).copy.apply({ from: 10, to: 11, touched: { run: ['x'] } }), () => undefined)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    answers[0]('before')
+    answers[1]('after')
+    await reading
+    assert.deepEqual([answers.length, observer.getCurrentResult().data], [2, 'after'])
+    stop()
+    client.clear()
+  })
+  test('not what a code host is asked, or the log', () => {
+    const isStale = staleAfter(open(rows).copy.apply({ from: 10, to: 11, touched: { run: ['x'] } }), 'ada.team', () => undefined)
+    const parts = ['run', 'issue', 'pull', 'reviews', 'log', 'protection', 'run-protection', 'unclear-push', 'settings']
+    assert.deepEqual(parts.filter((part) => isStale(['agents', 'ada.team', part, 'x'])), ['run', 'issue', 'pull', 'reviews'])
   })
   test('a run', () => {
     assert.deepEqual(stale(open(rows).copy.apply({ from: 10, to: 11, touched: { run: ['x'] } })), ['agents ada.team run x'])

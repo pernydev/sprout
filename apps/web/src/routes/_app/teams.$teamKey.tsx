@@ -1,5 +1,4 @@
 import { Search01Icon } from '@hugeicons/core-free-icons'
-import { useQuery } from '@tanstack/react-query'
 import { useLocation, Link, Outlet, createFileRoute } from '@tanstack/react-router'
 import { NavigationButton } from '@/components/shell/navigation'
 import { ErrorState } from '@/components/ui/error-state'
@@ -12,7 +11,7 @@ import { ButtonLink } from '@/components/ui/button-link'
 import { SkeletonBlock } from '@/components/ui/skeleton-block'
 import { usePageTitle } from '@/hooks/use-page-title'
 import type { Team } from '@/lib/api/client'
-import { teamsQuery } from '@/lib/api/queries'
+import { useSyncStatus, useTeams } from '@/lib/sync'
 
 /** Wraps every page under `/teams/$teamKey`, so each can assume the team exists. */
 export const Route = createFileRoute('/_app/teams/$teamKey')({
@@ -27,16 +26,17 @@ export function findTeam(teams: Team[] | undefined, teamKey: string) {
 function TeamLayout() {
   const { teamKey } = Route.useParams()
   const path = useLocation({ select: location => location.pathname })
-  const teams = useQuery(teamsQuery)
-  const team = findTeam(teams.data, teamKey)
-  usePageTitle(teams.data && !team ? 'Team not found' : undefined)
+  const teams = useTeams()
+  const { state, retry } = useSyncStatus()
+  const team = findTeam(teams, teamKey)
+  usePageTitle(teams && !team ? 'Team not found' : undefined)
 
-  if (!teams.data) {
+  if (!teams) {
     return (
       <>
         <div className="pl-4 md:hidden"><NavigationButton /></div>
-        {teams.isError ? (
-          <div className="m-auto w-full"><ErrorState title="This team could not be loaded" onRetry={() => teams.refetch()} /></div>
+        {state === 'failed' ? (
+          <div className="m-auto w-full"><ErrorState title="This team could not be loaded" onRetry={retry} /></div>
         ) : (
           <div className={styles.loading}>
             <SkeletonBlock label="Loading team" className="h-4 w-40" />

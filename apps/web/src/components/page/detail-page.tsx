@@ -159,16 +159,13 @@ export function Placeholder({ width }: { width?: string }) {
 const LINES = ['62%', '92%', '78%']
 const ROWS = ['54%', '46%', '60%', '40%', '52%']
 
-export function DetailLoading({ label, children }: { label: string; children?: ReactNode }) {
+/** `head` is what is known already. */
+export function DetailLoading({ label, head, children }: { label: string; head?: ReactNode; children?: ReactNode }) {
   return (
     <div className={styles.scroll} aria-busy="true" aria-label={label}>
-      <div className={styles.layout} aria-hidden="true">
-        <div className={styles.head}>
-          {LINES.map((width) => (
-            <Placeholder key={width} width={width} />
-          ))}
-        </div>
-        <div className={styles.side}>
+      <div className={styles.layout}>
+        <div className={styles.head}>{head || LINES.map((width) => <Placeholder key={width} width={width} />)}</div>
+        <div className={styles.side} aria-hidden="true">
           <div className={styles.sideInner}>
             {ROWS.map((width) => (
               <span key={width} className={styles.placeholderRow}>
@@ -178,7 +175,11 @@ export function DetailLoading({ label, children }: { label: string; children?: R
             ))}
           </div>
         </div>
-        {children && <div className={styles.main}>{children}</div>}
+        {children && (
+          <div className={styles.main} aria-hidden="true">
+            {children}
+          </div>
+        )}
       </div>
     </div>
   )

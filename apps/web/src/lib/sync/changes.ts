@@ -99,7 +99,8 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
     const sent = (async () => {
       await Promise.allSettled(before)
       try {
-        for (const id of [...about, ...needs]) if (refused.has(id)) throw refused.get(id)
+        // Without an answer it was taken back as well, but can have been created all the same.
+        for (const id of [...about, ...needs]) if (refused.has(id) && !copy.isCopied('issue', id)) throw refused.get(id)
         requireConnection()
         return await request()
       } catch (error) {
@@ -161,7 +162,7 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
     })
   }
   /** Undefined and null as they are. An issue that the copy does not have goes by what is known of it. */
-  const parentIn = (parent: IssuePatch['parent']) => parent && (findIssue(parent.id ?? parent.key) ?? parent.key)
+  const parentIn = (parent: IssuePatch['parent']) => parent && (findIssue(parent.id ?? parent.key) ?? parent.id ?? parent.key)
 
   /** Shows something under an id made here until the API has given it one. */
   function create<E extends 'team' | 'label' | 'project', T extends { id: string }>(entity: E, path: string, row: Rows[E], request: { needs?: string[]; body: () => unknown }) {
@@ -294,11 +295,15 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
       const at = today()
       const path = `/issues/${segment(id)}`
       const attachments = files.map(({ name, size }) => ({ name, size }))
+      const commentId = newId()
       return changeIssue({
         about: [id],
+        // One of one's own can be answered before it has the id the API gives it.
+        needs: parentId ? [parentId] : [],
+        creates: commentId,
         shows: {
           effects: [patch('issue', id, (row) => updated(row, at))],
-          text: { issueId: id, comment: { id: newId(), body, attachments, parentId } },
+          text: { issueId: id, comment: { id: commentId, body, attachments, parentId } },
         },
         request: async () => {
           const attachmentIds: string[] = []
@@ -307,7 +312,10 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
             await uploadFile(data.uploadUrl, file)
             attachmentIds.push(data.id)
           }
-          return send<WireIssue>('POST', `${path}/comments`, { body, attachmentIds, parentId })
+          const answer = await send<WireIssue>('POST', `${path}/comments`, { body, attachmentIds, parentId: parentId && copy.real(parentId) })
+          const made = parentId ? undefined : answer.data.activity?.findLast((event) => event.type === 'commented' && event.body === body)
+          if (made) copy.rename(commentId, made.id)
+          return answer
         },
       })
     },
@@ -375,6 +383,14 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
         about: [id],
         shows: { effects: [putInTeam(id, userId, isMember)] },
         request: () => send(isMember ? 'PUT' : 'DELETE', `/teams/${segment(copy.real(id))}/members/${segment(userId)}`),
+        made: () => ({ result: undefined }),
+      }),
+
+    removeMember: (id: string) =>
+      change<void, void>({
+        about: [id],
+        shows: { effects: [effect('member', id, () => undefined)] },
+        request: () => send('DELETE', `/members/${segment(id)}`),
         made: () => ({ result: undefined }),
       }),
 

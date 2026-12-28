@@ -244,7 +244,6 @@ export function createViews(copy: Copy) {
         }),
     )
 
-
   function pullRequests({ view: shown, states }: PullFilter, accounts: HostAccount[]): ShownPulls {
     const name = JSON.stringify(['pulls', shown, [...states].sort(), accounts])
     return view<ShownPulls>(name, ['pull', 'repository', 'key'], (before) => {
@@ -383,6 +382,7 @@ export function createViews(copy: Copy) {
     project: (id: string): Project | null => projects().find((project) => project.id === copy.real(id)) ?? null,
     repositories: (): Rows['repository'][] => list('repositories', ['repository'], () => [...copy.all('repository')].sort(byName)),
     pullRequests,
+    pullRequest: (id: string): ListedPullRequest | undefined => pulls().find((pull) => pull.id === id),
 
     /** `now`: what its times are relative to. */
     notifications: (now: number): SyncedNotification[] =>
