@@ -6,7 +6,6 @@
   container: settings / inline-size;
   --gutter: 24px;
   --page-inset: max(0px, (100cqw - var(--page-form)) / 2);
-  --field-radius: 12px;
   --field-surface: var(--surface-raised);
 }
 .settings > header {
@@ -34,7 +33,7 @@
   align-items: center;
   gap: 7px;
   padding: 8px 11px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   color: var(--text-secondary);
   font-weight: 500;
   transition: background var(--duration-standard) var(--ease-standard), color .15s;
@@ -84,7 +83,6 @@
 .settings-heading h2 { font-size: var(--text-lg); letter-spacing: -.015em; }
 .settings-heading p { line-height: 1.55; }
 .settings-body .rounded-lg.border {
-  border-radius: 12px;
   background: var(--surface-raised);
 }
 .settings-body .border-dashed {
@@ -107,7 +105,7 @@
 .settings input:not([type=file],[type=checkbox],[type=hidden]) {
   background: var(--surface);
   color: var(--foreground);
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--border-strong);
   min-height: 36px;
   min-width: 0;

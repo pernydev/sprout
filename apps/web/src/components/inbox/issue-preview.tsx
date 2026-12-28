@@ -1,11 +1,11 @@
-import { AlertCircleIcon, ArrowUpRight01Icon, Delete02Icon, Mail01Icon, Search01Icon } from '@hugeicons/core-free-icons'
+import { ArrowUpRight01Icon, Delete02Icon, Mail01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { ISSUE_STATUS_LABEL, PRIORITY_LABEL, PriorityGlyph, StatusGlyph } from '@/components/issues/issue-meta'
 import { Markdown } from '@/components/markdown/markdown'
 import { Avatar } from '@/components/ui/avatar/avatar'
-import { Button } from '@/components/ui/button/button'
+import { InlineError } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
 import { NotFoundError, type IssueNotification } from '@/lib/api/client'
 import { issueQuery, teamsQuery } from '@/lib/api/queries'
@@ -177,13 +177,7 @@ export function IssuePreview({
               <p>This issue no longer exists. It may have been deleted.</p>
             </div>
           ) : issue.isError ? (
-            <div className={styles.previewNote} role="alert">
-              <Icon icon={AlertCircleIcon} size={16} />
-              <p>The issue could not be loaded.</p>
-              <Button size="sm" variant="secondary" onClick={() => void issue.refetch()}>
-                Try again
-              </Button>
-            </div>
+            <InlineError onRetry={() => void issue.refetch()}>The issue could not be loaded.</InlineError>
           ) : (
             <section className={styles.issue} aria-label="Issue">
               <h2 className={styles.issueTitle}>{issue.data?.title ?? notification.issue.title}</h2>

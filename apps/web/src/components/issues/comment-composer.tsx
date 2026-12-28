@@ -11,6 +11,7 @@ import styles from './comment-composer.module.css'
 
 /**
  * Where a comment or reply is written: one box that grows with the text, with attach and send underneath.
+ * What was written stays until it has been sent, which is when `onSubmit` resolves.
  * Ctrl/Cmd+Enter sends; plain Enter adds a line.
  */
 export function CommentComposer({
@@ -20,19 +21,21 @@ export function CommentComposer({
   autoFocus = false,
   onCancel,
 }: {
-  onSubmit: (body: string, attachments: Attachment[]) => void
+  onSubmit: (body: string, attachments: Attachment[]) => Promise<unknown>
   placeholder?: string
   submitLabel?: string
   autoFocus?: boolean
-  /** Shows a Cancel button (for replies); Escape also cancels. */
+  /** Shows a Cancel button (for replies); Escape also cancels while nothing has been written. */
   onCancel?: () => void
 }) {
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [isSending, setIsSending] = useState(false)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const trimmed = body.trim()
-  const canSend = trimmed !== '' || files.length > 0
+  const isEmpty = trimmed === '' && files.length === 0
+  const canSend = !isEmpty && !isSending
 
   useAutoHeight(textarea, body)
 
@@ -43,13 +46,19 @@ export function CommentComposer({
     event.target.value = ''
   }
 
-  function submit(event?: FormEvent) {
+  async function submit(event?: FormEvent) {
     event?.preventDefault()
     if (!canSend) return
-    onSubmit(
+    setIsSending(true)
+    const sent = await onSubmit(
       trimmed,
       files.map((file) => ({ name: file.name, size: file.size })),
+    ).then(
+      () => true,
+      () => false,
     )
+    setIsSending(false)
+    if (!sent) return
     setBody('')
     setFiles([])
   }
@@ -57,15 +66,15 @@ export function CommentComposer({
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
-      submit()
-    } else if (event.key === 'Escape' && onCancel) {
+      void submit()
+    } else if (event.key === 'Escape' && onCancel && isEmpty) {
       event.preventDefault()
       onCancel()
     }
   }
 
   return (
-    <form className={styles.composer} onSubmit={submit} onKeyDown={onKeyDown}>
+    <form className={styles.composer} onSubmit={(event) => void submit(event)} onKeyDown={onKeyDown}>
       {files.length > 0 && (
         <ul className={`${attachmentStyles.list} ${styles.files}`} aria-label="Files to attach">
           {files.map((file, index) => (
@@ -76,6 +85,7 @@ export function CommentComposer({
                   type="button"
                   className={attachmentStyles.remove}
                   aria-label={`Remove ${file.name}`}
+                  disabled={isSending}
                   onClick={() => setFiles((current) => current.filter((_, other) => other !== index))}
                 >
                   <Icon icon={Cancel01Icon} size={14} />
@@ -93,6 +103,7 @@ export function CommentComposer({
         placeholder={placeholder}
         autoFocus={autoFocus}
         aria-label={placeholder}
+        readOnly={isSending}
         className={styles.input}
       />
       <div className={styles.bar}>
@@ -102,6 +113,7 @@ export function CommentComposer({
             type="button"
             className={styles.iconButton}
             aria-label="Attach files"
+            disabled={isSending}
             onClick={() => fileInput.current?.click()}
           >
             <Icon icon={Attachment01Icon} size={16} />
@@ -109,11 +121,11 @@ export function CommentComposer({
         </Tooltip>
         <span className={styles.spacer} />
         {onCancel && (
-          <Button type="button" variant="ghost" size="sm" className={styles.button} onClick={onCancel}>
+          <Button type="button" variant="ghost" size="sm" className={styles.button} disabled={isSending} onClick={onCancel}>
             Cancel
           </Button>
         )}
-        <Button type="submit" size="sm" data-primary="" className={styles.button} disabled={!canSend}>
+        <Button type="submit" size="sm" data-primary="" className={styles.button} disabled={!canSend} loading={isSending}>
           {submitLabel}
         </Button>
       </div>

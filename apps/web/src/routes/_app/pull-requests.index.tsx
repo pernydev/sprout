@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { PullRequestsPage } from '@/components/pull-requests/pull-requests-page'
-import { useOpenNavigation } from '@/components/shell/app-shell'
 import { type PullView, preloadPullRequests } from '@/lib/api/pull-requests'
 
 const VIEWS: PullView[] = ['review', 'created', 'all']
@@ -22,7 +21,6 @@ function Page() {
     <PullRequestsPage
       view={Route.useSearch().view}
       onView={(view) => void navigate({ search: { view }, replace: true })}
-      onOpenNavigation={useOpenNavigation()}
     />
   )
 }

@@ -7,7 +7,8 @@ import { PullStateIcon } from '@/components/pull-requests/pull-meta'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import { Icon } from '@/components/ui/lib/icons'
 import { rowMotion } from '@/components/ui/row-motion'
-import { ActionItem, ActionMenu } from './action-menu'
+import { ActionItem, ActionMenu } from '@/components/ui/action-menu'
+import { timeInWords } from '@/lib/api/client'
 import styles from './notification-list.module.css'
 import type { InboxItem } from './notifications'
 
@@ -32,7 +33,7 @@ function Row({
         type="button"
         className={styles.rowButton}
         aria-current={selected || undefined}
-        aria-label={`${item.unread ? 'Unread: ' : ''}${item.actor} ${item.verb}, ${item.ref} ${item.title}, ${item.time === 'now' ? 'just now' : `${item.time} ago`}`}
+        aria-label={`${item.unread ? 'Unread: ' : ''}${item.actor} ${item.verb}, ${item.ref} ${item.title}, ${timeInWords(item.time)}`}
         onClick={onOpen}
         onDoubleClick={onOpenIssue}
       >

@@ -9,7 +9,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -36,6 +36,6 @@
   color: var(--text-muted);
 }
 @container (max-width: 560px) {
-  .cellButton { width: 40px; height: 40px; border-radius: 10px; }
+  .cellButton { width: 40px; height: 40px; border-radius: var(--radius); }
   .assigneeButton { border-radius: 99px; }
 }

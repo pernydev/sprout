@@ -1,11 +1,9 @@
 import {
-  AlertCircleIcon,
   Cancel01Icon,
   Delete02Icon,
   InboxCheckIcon,
   InboxIcon,
   MailOpen01Icon,
-  Menu01Icon,
   MoreHorizontalIcon,
   PlusSignIcon,
   Search01Icon,
@@ -15,9 +13,12 @@ import { useNavigate } from '@tanstack/react-router'
 import { Suspense, lazy, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { CreateIssueDialog } from '@/components/issues/create-issue-dialog'
+import { ListPage } from '@/components/page/list-page'
+import { ActionItem, ActionMenu, ActionSeparator } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button/button'
-import { Dialog, DialogContent } from '@/components/ui/dialog/dialog'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
+import { ErrorState, InlineError } from '@/components/ui/error-state'
 import { FilterButton } from '@/components/ui/filter-button'
 import { Icon } from '@/components/ui/lib/icons'
 import { MultiMenu } from '@/components/ui/option-menu'
@@ -34,7 +35,6 @@ import {
 } from '@/lib/api/queries'
 import { plainText } from '@/lib/plain-text'
 import type { Issue } from '@/lib/types'
-import { ActionItem, ActionMenu, ActionSeparator } from './action-menu'
 import styles from './inbox-page.module.css'
 import { NotificationList, NotificationListLoading } from './notification-list'
 import { NOTIFICATION_TYPES, describePullEvent, describeRun, describeRunEnd, findComment, runTitle, verbFor, type InboxItem } from './notifications'
@@ -54,7 +54,7 @@ const isPhone = () => typeof window !== 'undefined' && window.matchMedia(PHONE_Q
 const EXCERPT_FETCH_LIMIT = 24
 
 /** The inbox: notifications on the left, the selected one previewed on the right. */
-export function InboxPage({ onOpenNavigation }: { onOpenNavigation: () => void }) {
+export function InboxPage() {
   const navigate = useNavigate()
   // The list is exactly what the API returns: the same query (and so the same unread count) as the sidebar and drawer.
   const notifications = useQuery(notificationsQuery)
@@ -202,19 +202,7 @@ export function InboxPage({ onOpenNavigation }: { onOpenNavigation: () => void }
   if (loading) {
     list = <NotificationListLoading />
   } else if (failed) {
-    list = (
-      <EmptyState
-        className={styles.state}
-        icon={<Icon icon={AlertCircleIcon} size={20} />}
-        title="Notifications could not be loaded"
-        description="Check your connection, then try again."
-        action={
-          <Button size="sm" variant="secondary" onClick={() => void notifications.refetch()}>
-            Try again
-          </Button>
-        }
-      />
-    )
+    list = <ErrorState className={styles.state} title="Notifications could not be loaded" onRetry={() => void notifications.refetch()} />
   } else if (items.length === 0) {
     list = (
       <EmptyState
@@ -320,27 +308,13 @@ export function InboxPage({ onOpenNavigation }: { onOpenNavigation: () => void }
   }
 
   return (
-    <div className={styles.page} data-selected={selected ? '' : undefined}>
-      <header className={styles.header}>
-        <div className={styles.titleRow}>
-          <Button
-            variant="ghost"
-            size="sm"
-            iconOnly
-            className={styles.menuButton}
-            aria-label="Open navigation"
-            onClick={onOpenNavigation}
-          >
-            <Icon icon={Menu01Icon} size={18} />
-          </Button>
-          <h1 className={styles.title}>Inbox</h1>
-          {ready && (
-            <span className={styles.titleCount} aria-live="polite">
-              {unreadCount > 0 ? `${unreadCount} unread` : 'All read'}
-            </span>
-          )}
-        </div>
-        <div className={styles.actions}>
+    <ListPage
+      title="Inbox"
+      count={ready ? (unreadCount > 0 ? `${unreadCount} unread` : 'All read') : undefined}
+      className={styles.page}
+      data-selected={selected ? '' : undefined}
+      actions={
+        <>
           <Button
             size="sm"
             variant="secondary"
@@ -394,9 +368,9 @@ export function InboxPage({ onOpenNavigation }: { onOpenNavigation: () => void }
               <Icon icon={PlusSignIcon} size={18} />
             </button>
           </Tooltip>
-        </div>
-      </header>
-
+        </>
+      }
+    >
       <div className={styles.toolbar}>
         <SegmentedControl
           label="Show"
@@ -443,13 +417,9 @@ export function InboxPage({ onOpenNavigation }: { onOpenNavigation: () => void }
       </div>
 
       {notifications.isError && notifications.data && (
-        <p role="alert" className={styles.alert}>
-          <Icon icon={AlertCircleIcon} size={16} />
-          <span>Your inbox could not be refreshed.</span>
-          <button type="button" className={styles.alertAction} onClick={() => void notifications.refetch()}>
-            Try again
-          </button>
-        </p>
+        <InlineError className={styles.alert} onRetry={() => void notifications.refetch()}>
+          Your inbox could not be refreshed.
+        </InlineError>
       )}
 
       <div className={styles.split} style={{ '--list-width': `${listPanel.width}px` } as CSSProperties}>
@@ -469,22 +439,14 @@ export function InboxPage({ onOpenNavigation }: { onOpenNavigation: () => void }
 
       <CreateIssueDialog open={creating} onOpenChange={setCreating} />
 
-      <Dialog open={confirmingDeleteAll} onOpenChange={setConfirmingDeleteAll}>
-        <DialogContent
-          title="Delete all notifications?"
-          description="This removes every notification in your inbox, read or not. What they are about is not changed."
-          className={styles.confirm}
-        >
-          <div className={styles.confirmActions}>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmingDeleteAll(false)}>
-              Cancel
-            </Button>
-            <Button type="button" variant="danger" size="sm" onClick={deleteAll}>
-              Delete all
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
+      <ConfirmDialog
+        open={confirmingDeleteAll}
+        onClose={() => setConfirmingDeleteAll(false)}
+        title="Delete all notifications?"
+        description="This removes every notification in your inbox, read or not. What they are about is not changed."
+        confirmLabel="Delete all"
+        onConfirm={deleteAll}
+      />
+    </ListPage>
   )
 }

@@ -61,7 +61,7 @@ function Comment({
   onReply,
 }: {
   event: ActivityEvent
-  onReply: (body: string, attachments: Attachment[]) => void
+  onReply: (body: string, attachments: Attachment[]) => Promise<unknown>
 }) {
   const [replying, setReplying] = useState(false)
   const replies = event.replies ?? []
@@ -100,8 +100,8 @@ function Comment({
             placeholder={`Reply to ${event.actor}`}
             submitLabel="Reply"
             onCancel={() => setReplying(false)}
-            onSubmit={(body, attachments) => {
-              onReply(body, attachments)
+            onSubmit={async (body, attachments) => {
+              await onReply(body, attachments)
               setReplying(false)
             }}
           />
@@ -122,7 +122,7 @@ export function IssueActivity({
   onReply,
 }: {
   events: ActivityEvent[]
-  onReply: (eventId: string, body: string, attachments: Attachment[]) => void
+  onReply: (eventId: string, body: string, attachments: Attachment[]) => Promise<unknown>
 }) {
   if (events.length === 0) return <p className={styles.muted}>No activity yet.</p>
   return (

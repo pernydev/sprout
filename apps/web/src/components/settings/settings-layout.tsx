@@ -1,10 +1,11 @@
 import './settings.css'
 import type { ReactNode } from 'react'
-import { NavigationButton } from '@/components/shell/app-shell'
+import { NavigationButton } from '@/components/shell/navigation'
 import { Unavailable } from '@/components/ui/unavailable'
 import { ButtonLink } from '@/components/ui/button-link'
 import { Icon } from '@/components/ui/lib/icons'
 import { Select } from '@/components/ui/select/select'
+import { usePageTitle } from '@/hooks/use-page-title'
 import type { IconSvgElement } from '@hugeicons/react'
 import { useLocation, useNavigate, Link, Outlet, type LinkProps } from '@tanstack/react-router'
 
@@ -38,6 +39,8 @@ export function SettingsLayout({
   const navigate = useNavigate()
   const items = groups.flatMap(group => group.items)
   const hasPicker = items.length > MAX_NARROW_TABS
+  const current = items.find(item => item.to === path)
+  usePageTitle(current ? `${current.title} · ${title}` : title)
   return (
     <div className="settings">
       <header>
@@ -57,7 +60,7 @@ export function SettingsLayout({
         <div className="settings-picker">
           <Select
             label="Settings section"
-            value={items.find(item => item.to === path)?.to ?? ''}
+            value={current?.to ?? ''}
             onValueChange={to => void navigate({ to })}
             options={items.map(item => ({ value: item.to ?? '', label: item.title, icon: <Icon icon={item.icon} size={16} /> }))}
           />

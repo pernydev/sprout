@@ -87,7 +87,10 @@ function CreateIssueForm({
   const createIssue = useCreateIssue()
   const navigate = useNavigate()
   const labelsId = useId()
-  const teams = (useQuery(teamsQuery).data ?? []).filter((team) => team.joined)
+  const allTeams = useQuery(teamsQuery)
+  const teams = (allTeams.data ?? []).filter((team) => team.joined || team.id === initialTeamId)
+  const hasNoTeam = allTeams.data !== undefined && teams.length === 0
+  const teamsFailed = allTeams.isError && !allTeams.data
   const members = useQuery(membersQuery).data ?? []
   const projects = useQuery(projectsQuery).data ?? []
   const knownLabels = useQuery(labelsQuery).data ?? []
@@ -189,7 +192,8 @@ function CreateIssueForm({
         <Select
           label="Team"
           value={teamId ?? ''}
-          placeholder="Loading teams"
+          placeholder={hasNoTeam ? 'No team yet' : teamsFailed ? 'Not loaded' : 'Loading teams'}
+          disabled={hasNoTeam}
           onValueChange={setPickedTeam}
           options={teams.map((team) => ({ value: team.id, label: team.name }))}
         />
@@ -241,6 +245,18 @@ function CreateIssueForm({
           />
           {labelsField}
         </div>
+      )}
+      {(hasNoTeam || teamsFailed) && (
+        <p role={hasNoTeam ? 'status' : 'alert'} className={styles.note}>
+          {hasNoTeam
+            ? 'An issue belongs to a team, and you are not in one yet. Join or create one from the sidebar first.'
+            : 'Your teams could not be loaded.'}{' '}
+          {teamsFailed && (
+            <button type="button" onClick={() => void allTeams.refetch()}>
+              Try again
+            </button>
+          )}
+        </p>
       )}
       <div className={styles.footer}>
         {createIssue.isError && (

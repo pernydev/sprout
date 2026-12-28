@@ -1,24 +1,12 @@
 import { CreateTeamDialog } from '@/components/teams/create-team-dialog'
 import { MotionConfig } from 'motion/react'
-import { Menu01Icon } from '@hugeicons/core-free-icons'
-import { Icon } from '@/components/ui/lib/icons'
 import { useLocation } from '@tanstack/react-router'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Drawer, DrawerContent } from '@/components/ui/drawer/drawer'
+import { Toasts } from '@/components/ui/toasts'
+import { NavigationProvider } from './navigation'
 import { Sidebar, type NavKey } from './sidebar'
 import styles from './app-shell.module.css'
-
-const Navigation = createContext<() => void>(() => {})
-export const useOpenNavigation = () => useContext(Navigation)
-
-export function NavigationButton() {
-  const open = useOpenNavigation()
-  return (
-    <button aria-label="Open navigation" className="-ml-2 grid size-10 shrink-0 place-items-center md:hidden" onClick={open}>
-      <Icon icon={Menu01Icon} size={18} />
-    </button>
-  )
-}
 
 const COLLAPSED_KEY = 'sprout.sidebar.collapsed'
 
@@ -64,11 +52,11 @@ export function AppShell({
         <Sidebar onCreateTeam={createTeam} active={active} collapsed={collapsed} onToggleCollapsed={() => setCollapsed((value) => !value)} />
       </aside>
       <main className={styles.panel}>
-        <Navigation.Provider value={() => setNavOpen(true)}>
+        <NavigationProvider value={() => setNavOpen(true)}>
           <MotionConfig reducedMotion="user">
             <div className={styles.screen} key={active ? path : path.split('/')[1]}>{children}</div>
           </MotionConfig>
-        </Navigation.Provider>
+        </NavigationProvider>
       </main>
 
       <Drawer open={navOpen} onOpenChange={setNavOpen}>
@@ -77,6 +65,9 @@ export function AppShell({
         </DrawerContent>
       </Drawer>
       <CreateTeamDialog open={creating} onOpenChange={setCreating} />
+      <MotionConfig reducedMotion="user">
+        <Toasts />
+      </MotionConfig>
     </div>
   )
 }

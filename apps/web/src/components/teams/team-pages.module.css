@@ -27,7 +27,7 @@
   font-weight: 500;
   white-space: nowrap;
   text-decoration: none;
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--radius) var(--radius) 0 0;
   transition: color 160ms ease, background-color 160ms ease;
 }
 .tab:hover { color: var(--foreground); background: color-mix(in oklab, var(--foreground) 5%, transparent); }

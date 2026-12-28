@@ -37,6 +37,10 @@ export class NotFoundError extends ApiError {}
 /** The session is missing or has expired. */
 export class UnauthorizedError extends ApiError {}
 
+/** The server's message when it is one meant for the user, otherwise a generic one. */
+export const messageOf = (error: unknown, fallback: string) =>
+  error instanceof ApiError && error.status < 500 && error.status !== 401 ? error.message : fallback
+
 /** Calls one endpoint. Also used by `pull-requests.ts`, which holds that feature's endpoints. */
 export async function request<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   const response = await fetch(`/api${path}`, {
@@ -596,6 +600,12 @@ export function relativeTime(iso: string) {
   if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)}h`
   if (elapsed < 30 * DAY) return `${Math.floor(elapsed / DAY)}d`
   return shortDate.format(then)
+}
+
+/** What `relativeTime` gave, for use in a sentence: "just now", "5d ago", or the date as it is. */
+export function timeInWords(time: string) {
+  if (time === 'now') return 'just now'
+  return /^\d+[mhd]$/.test(time) ? `${time} ago` : time
 }
 
 /** An agent acts for the person who started it, and is never shown as them. */

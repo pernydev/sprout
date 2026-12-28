@@ -1,9 +1,10 @@
 import { IconUserPlus } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorState } from '@/components/ui/error-state'
 import { SkeletonBlock } from '@/components/ui/skeleton-block'
-import type { CreatedInvite } from '@/lib/api/client'
+import { type CreatedInvite, type Member, messageOf } from '@/lib/api/client'
 import {
   invitesQuery,
   membersQuery,
@@ -23,8 +24,7 @@ export function Members() {
   const currentUserId = session?.user.id
   const members = useQuery(membersQuery)
   const removeMember = useRemoveMember()
-  /** The member whose Remove button was pressed once and is waiting for confirmation. */
-  const [confirming, setConfirming] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<Member | null>(null)
 
   return (
     <Section title="Members" description="Everyone who can see and work on this workspace.">
@@ -55,37 +55,28 @@ export function Members() {
               <span className="text-xs text-muted-foreground">
                 {member.role === 'owner' ? 'Owner' : 'Member'}
               </span>
-              {isOwner &&
-                member.role === 'member' &&
-                (confirming === member.id ? (
-                  <>
-                    <SettingsButton
-                      variant="danger"
-                      compact
-                      disabled={removeMember.isPending}
-                      onClick={() =>
-                        removeMember.mutate(member.id, { onSettled: () => setConfirming(null) })
-                      }
-                    >
-                      Confirm remove
-                    </SettingsButton>
-                    <SettingsButton variant="ghost" compact onClick={() => setConfirming(null)}>
-                      Cancel
-                    </SettingsButton>
-                  </>
-                ) : (
-                  <SettingsButton compact onClick={() => setConfirming(member.id)}>
-                    Remove
-                  </SettingsButton>
-                ))}
+              {isOwner && member.role === 'member' && (
+                <SettingsButton compact onClick={() => setRemoving(member)}>
+                  Remove
+                </SettingsButton>
+              )}
             </li>
           ))}
         </ul>
       )}
-      {removeMember.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          That person could not be removed. Try again.
-        </p>
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${removing.name}?`}
+          description="They can no longer open this workspace, and leave its teams. Issues assigned to them become unassigned."
+          error={removeMember.isError && messageOf(removeMember.error, 'That person could not be removed. Try again.')}
+          confirmLabel="Remove"
+          isPending={removeMember.isPending}
+          onConfirm={() => removeMember.mutate(removing.id, { onSuccess: () => setRemoving(null) })}
+          onClose={() => {
+            setRemoving(null)
+            removeMember.reset()
+          }}
+        />
       )}
     </Section>
   )

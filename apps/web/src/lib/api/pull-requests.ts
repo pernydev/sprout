@@ -511,9 +511,11 @@ export function useOpenPullRequest() {
   })
 }
 
-export function useLinkIssue(id: string) {
+/** `failure` is for where nothing else would say that it did not work. */
+export function useLinkIssue(id: string, failure?: string) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { failure },
     mutationFn: ({ key, linked }: { key: string; linked: boolean }) => (linked ? pullApi.link(id, key) : pullApi.unlink(id, key)),
     onSuccess: (pullRequest) => {
       queryClient.setQueryData(pullRequestQuery(id).queryKey, pullRequest)
