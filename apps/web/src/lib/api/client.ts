@@ -16,6 +16,7 @@ import type {
   PullRequestRef,
   PullRequestState,
   SubIssue,
+  WorkspaceStatus,
 } from '@/lib/types'
 import type { AgentVerdict } from './pull-requests'
 
@@ -391,7 +392,8 @@ export interface IssueDraft {
   teamId: string
   title: string
   description?: string
-  status?: IssueStatus
+  /** Without one it gets the workspace's default. */
+  statusId?: string
   priority?: IssuePriority
   assignee?: Named | null
   project?: Named | null
@@ -465,7 +467,18 @@ const toProjectBody = ({ lead, ...rest }: Partial<ProjectInput>) => ({
 export type IssuePatch = Partial<
   Pick<
     Issue,
-    'title' | 'description' | 'status' | 'priority' | 'assignee' | 'deadline' | 'project' | 'labels' | 'parent'
+    | 'title'
+    | 'description'
+    | 'status'
+    | 'statusId'
+    | 'statusName'
+    | 'statusPosition'
+    | 'priority'
+    | 'assignee'
+    | 'deadline'
+    | 'project'
+    | 'labels'
+    | 'parent'
   >
 > & {
   /** Moving an issue into a public project is refused without this. */
@@ -702,6 +715,9 @@ function toIssue(issue: WireIssue): Issue {
     title: issue.title,
     description: issue.description,
     status: issue.status,
+    statusId: issue.statusId,
+    statusName: issue.statusName,
+    statusPosition: issue.statusPosition,
     priority: issue.priority,
     assignee: issue.assignee,
     deadline: issue.deadline,
@@ -722,8 +738,17 @@ function toIssue(issue: WireIssue): Issue {
   }
 }
 
-/** The API takes ids where the UI holds `{ id, name }` objects, and the key of the parent. */
-function toIssueBody({ assignee, project, labels, parent, ...rest }: IssuePatch & Partial<IssueDraft>) {
+/** The API takes ids where the UI holds `{ id, name }` objects or what a status looks like, and the key of the parent. */
+function toIssueBody({
+  assignee,
+  project,
+  labels,
+  parent,
+  status: _status,
+  statusName: _statusName,
+  statusPosition: _statusPosition,
+  ...rest
+}: IssuePatch & Partial<IssueDraft>) {
   return {
     ...rest,
     ...(assignee === undefined ? {} : { assigneeId: assignee?.id ?? null }),
@@ -899,6 +924,11 @@ export const api = {
 
   listLabels: () => request<Named[]>('GET', '/labels'),
   createLabel: (name: string) => request<Named>('POST', '/labels', { name }),
+  listStatuses: () => request<WorkspaceStatus[]>('GET', '/statuses'),
+  createStatus: (input: Pick<WorkspaceStatus, 'name' | 'category'>) => request<WorkspaceStatus>('POST', '/statuses', input),
+  updateStatus: (id: string, changes: Partial<Pick<WorkspaceStatus, 'name' | 'category' | 'position'>>) =>
+    request<void>('PATCH', `/statuses/${segment(id)}`, changes),
+  deleteStatus: (id: string) => request<void>('DELETE', `/statuses/${segment(id)}`),
   /** All projects, or with `teamId` those the team has issues in, counting only its issues. */
   listProjects: (teamId?: string) =>
     request<Project[]>('GET', `/projects${teamId ? `?teamId=${segment(teamId)}` : ''}`),

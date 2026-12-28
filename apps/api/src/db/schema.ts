@@ -432,6 +432,24 @@ export const labels = pgTable(
   (table) => [unique().on(table.workspaceId, table.name)],
 )
 
+/**
+ * The statuses a workspace's issues can have, in order of `position` within their category. Every category has at
+ * least one, and its first is the default. A trigger gives new workspaces theirs (see migration 0032).
+ */
+export const issueStatuses = pgTable(
+  'issue_statuses',
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    category: issueStatus().notNull(),
+    name: text().notNull(),
+    position: integer().notNull(),
+  },
+  (table) => [unique().on(table.workspaceId, table.name)],
+)
+
 export const projects = pgTable(
   'projects',
   {
@@ -485,7 +503,10 @@ export const issues = pgTable(
     key: text().notNull(),
     title: text().notNull(),
     description: text().notNull().default(''),
+    /** The category of its status. */
     status: issueStatus().notNull().default('todo'),
+    /** Never null: a trigger picks the default of the category if this is left out or belongs to another one. */
+    statusId: uuid().references(() => issueStatuses.id),
     priority: issuePriority().notNull().default('none'),
     assigneeId: uuid().references(() => users.id, { onDelete: 'set null' }),
     projectId: uuid().references(() => projects.id, { onDelete: 'set null' }),
