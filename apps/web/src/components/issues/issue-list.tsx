@@ -1,7 +1,7 @@
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { Link } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
-import type { ComponentType, ReactNode } from 'react'
+import { type ComponentType, type ReactNode, memo } from 'react'
 import { Icon } from '@/components/ui/lib/icons'
 import { rowMotion } from '@/components/ui/row-motion'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
@@ -111,7 +111,8 @@ export function IssueRowLayout({
   )
 }
 
-function IssueRow({ issue }: { issue: ListedIssue }) {
+/** Lists can be long, and are drawn again whenever anyone changes an issue in them. */
+const IssueRow = memo(function IssueRow({ issue }: { issue: ListedIssue }) {
   const { key, id = key } = issue
   const update = useUpdateListedIssue()
   const address = useIssueAddress(issue)
@@ -133,7 +134,7 @@ function IssueRow({ issue }: { issue: ListedIssue }) {
       }
     />
   )
-}
+})
 
 function Group({
   issues,

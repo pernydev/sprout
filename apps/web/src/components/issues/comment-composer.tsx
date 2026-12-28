@@ -1,5 +1,5 @@
 import { Attachment01Icon, Cancel01Icon } from '@hugeicons/core-free-icons'
-import { useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { MentionMenu } from '@/components/markdown/mention-menu'
 import { Button } from '@/components/ui/button/button'
 import { Icon } from '@/components/ui/lib/icons'
@@ -9,21 +9,15 @@ import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type Member } from '@/lib/api/cl
 import { AttachmentChip } from './attachments'
 import attachmentStyles from './attachments.module.css'
 import styles from './comment-composer.module.css'
-
-export interface Written {
-  body: string
-  files: File[]
-}
-
-const NOTHING: Written = { body: '', files: [] }
+import { dropUnsent, join, keepUnsent, useUnsent } from './unsent-comments'
 
 /**
  * Where a comment or reply is written: one box that grows with the text, with attach and send underneath.
  * Ctrl/Cmd+Enter sends; plain Enter adds a line. What could not be sent comes back.
  */
 export function CommentComposer({
+  about,
   onSubmit,
-  initial = NOTHING,
   placeholder = 'Leave a comment',
   submitLabel = 'Comment',
   autoFocus = false,
@@ -31,9 +25,9 @@ export function CommentComposer({
   members,
   onCancel,
 }: {
+  /** Id of the issue, or of the comment this replies to. */
+  about: string
   onSubmit: (body: string, files: File[]) => Promise<unknown>
-  /** What could not be sent from a box that is gone. It can still come once something new has been typed. */
-  initial?: Written
   placeholder?: string
   submitLabel?: string
   autoFocus?: boolean
@@ -44,9 +38,8 @@ export function CommentComposer({
   /** Shows a Cancel button (for replies); Escape also cancels while nothing has been written. */
   onCancel?: () => void
 }) {
-  const [body, setBody] = useState(initial.body)
-  const [files, setFiles] = useState(initial.files)
-  const [taken, setTaken] = useState(initial)
+  const [body, setBody] = useState('')
+  const [files, setFiles] = useState<File[]>([])
   const textarea = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const trimmed = body.trim()
@@ -54,14 +47,20 @@ export function CommentComposer({
   const isTooMuch = files.length > MAX_ATTACHMENTS || files.some((file) => file.size > MAX_ATTACHMENT_BYTES)
   const canSend = !isEmpty && !isTooMuch
 
-  function putBack(written: Written) {
-    setBody((since) => [written.body, since].filter(Boolean).join('\n\n'))
-    setFiles((since) => [...written.files, ...since])
+  // It goes before what was typed since.
+  const unsent = useUnsent(about)
+  const [taken, setTaken] = useState<typeof unsent>()
+  if (unsent !== taken) {
+    setTaken(unsent)
+    if (unsent) {
+      const all = join(unsent, { body, files })
+      setBody(all.body)
+      setFiles(all.files)
+    }
   }
-  if (initial !== taken) {
-    setTaken(initial)
-    putBack(initial)
-  }
+  useEffect(() => {
+    if (unsent) dropUnsent(about)
+  }, [about, unsent])
 
   useAutoHeight(textarea, body)
 
@@ -77,7 +76,7 @@ export function CommentComposer({
     if (!canSend) return
     setBody('')
     setFiles([])
-    onSubmit(trimmed, files).catch(() => putBack({ body: trimmed, files }))
+    onSubmit(trimmed, files).catch(() => keepUnsent(about, { body: trimmed, files }))
   }
 
   function onKeyDown(event: KeyboardEvent) {

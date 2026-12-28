@@ -118,7 +118,7 @@ function LoadedIssue({
           <LoadingText label="Loading activity" widths={['46%']} />
         )}
         <div className={styles.newComment}>
-          <CommentComposer isPublic={isPublic} members={members} onSubmit={(body, files) => addComment.mutateAsync({ body, files })} />
+          <CommentComposer about={issue.id} isPublic={isPublic} members={members} onSubmit={(body, files) => addComment.mutateAsync({ body, files })} />
         </div>
       </DetailSection>
       <MoveToPublicDialog

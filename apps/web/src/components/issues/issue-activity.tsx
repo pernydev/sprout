@@ -17,9 +17,10 @@ import { Icon } from '@/components/ui/lib/icons'
 import type { Member } from '@/lib/api/client'
 import type { ActivityEvent, ActivityType, WorkspaceStatus } from '@/lib/types'
 import { AttachmentList } from './attachments'
-import { CommentComposer, type Written } from './comment-composer'
+import { CommentComposer } from './comment-composer'
 import styles from './issue-activity.module.css'
 import { StatusGlyph, categoryOf } from './issue-meta'
+import { useUnsent } from './unsent-comments'
 
 const EVENT: Record<ActivityType, { icon: typeof UserIcon; describe: (event: ActivityEvent) => string }> = {
   created: { icon: PlusSignCircleIcon, describe: () => 'created the issue' },
@@ -70,8 +71,7 @@ function Comment({
   onReply?: (body: string, files: File[]) => Promise<unknown>
 }) {
   const [replying, setReplying] = useState(false)
-  /** A reply that was refused. */
-  const [unsent, setUnsent] = useState<Written>()
+  if (useUnsent(event.id) && !replying) setReplying(true)
   const replies = event.replies ?? []
 
   return (
@@ -105,23 +105,16 @@ function Comment({
         <div className={styles.replyArea}>
           {replying ? (
             <CommentComposer
+              about={event.id}
               autoFocus
               isPublic={isPublic}
               members={members}
               placeholder={`Reply to ${event.actor}`}
               submitLabel="Reply"
-              initial={unsent}
-              onCancel={() => {
-                setReplying(false)
-                setUnsent(undefined)
-              }}
+              onCancel={() => setReplying(false)}
               onSubmit={(body, files) => {
                 setReplying(false)
-                setUnsent(undefined)
-                return onReply(body, files).catch(() => {
-                  setUnsent({ body, files })
-                  setReplying(true)
-                })
+                return onReply(body, files)
               }}
             />
           ) : (
