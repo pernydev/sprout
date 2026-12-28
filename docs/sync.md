@@ -13,7 +13,7 @@ An open tab can be read without a connection. Changing something needs one: with
 | `notification` | Only the person it is for | The latest 1000 |
 | `run` | Everyone in the workspace | Only that it changed. Pages about agents read it again from its own endpoint |
 
-An issue's description and timeline, and everything on a pull request's page, are read when someone opens them, and again when their row changes. Conversations, changes, checks and agents' logs are never synced: whether someone may read those is asked at the code host each time. Settings and [public pages](api.md) do not use any of this.
+An issue's description and timeline, and the top of a pull request's page, are read when someone opens them, and again when their row changes. The rest of that page, such as the conversation, the changes and the checks, and agents' logs are never synced: whether someone may read those is asked at the code host each time. Settings and [public pages](api.md) do not use any of this.
 
 **A row holds its own data and the ids of others, never their names.** Issues name their assignee by id, and notifications their issue. So a change to one item is one row, and the triggers of its own table are enough to notice it. The few exceptions, such as the name of a project's lead, have a trigger of their own.
 
@@ -43,7 +43,7 @@ Forgetting this fails the API's tests. While they run, a stand-in for the web ap
 
 ## Endpoints
 
-All of them need a browser session, and say whom the page shows: `X-Sprout-Viewer: <user id>.<workspace id>`, or `viewer` in the address of the stream. If someone else is signed in by now, or another workspace is open, they answer `409 viewer_changed`. Versions of two workspaces look alike, so this is what keeps them apart. The header works for every other endpoint as well, and the app sends it with what it changes.
+All of them need a browser session, and say whom the page shows: `X-Sprout-Viewer: <user id>.<workspace id>`, or `viewer` in the address of the stream. If someone else is signed in by now, or another workspace is open, they answer `409 viewer_changed`. Versions of two workspaces look alike, so this is what keeps them apart. The header works for every other endpoint as well, and the app sends it with every change to something synced.
 
 ### `GET /api/sync/bootstrap`
 

@@ -97,7 +97,6 @@ describe('what pages are shown', () => {
     assert.deepEqual(second.parent, { id: '1', key: 'ENG-1', title: 'Issue 1', status: 'todo' })
     assert.equal(orphan.parent, null)
     assert.deepEqual(views.issue('ENG-1').subIssues.map(({ key, status }: any) => [key, status]), [['ENG-2', 'done'], ['ENG-3', 'todo']])
-    assert.deepEqual(ids(views.issues({ parentId: '1' })), ['2', '3'])
     assert.equal(views.issue('ENG-9'), null)
   })
 
@@ -332,7 +331,7 @@ test('after any changes in any order, the copy is what the API has, and pages se
     const show = (from: any) => {
       const teams = ['team1', 'team2']
       return [
-        from.issues(), ...teams.map((teamId) => from.issues({ teamId })), from.issues({ projectId: 'project1' }), from.issues({ parentId: 'issue1' }), from.projects(), ...teams.map((teamId) => from.projects(teamId)),
+        from.issues(), ...teams.map((teamId) => from.issues({ teamId })), from.issues({ projectId: 'project1' }), from.projects(), ...teams.map((teamId) => from.projects(teamId)),
         from.teams(), from.members(), from.labels(), from.repositories(), from.pullRequests({ view: 'all', states: ['open'] }, []), from.notifications(now), ...['issue1', 'issue2', 'ENG-issue3'].map((id) => from.issue(id)),
       ]
     }

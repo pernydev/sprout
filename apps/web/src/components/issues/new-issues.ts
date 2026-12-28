@@ -4,6 +4,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import type { IssueDraft, IssuePatch, Project } from '@/lib/api/client'
+import { given } from '@/lib/given'
 import type { Issue, Named } from '@/lib/types'
 
 export type NewDraft = IssueDraft & { id: string }
@@ -19,9 +20,6 @@ export interface NewIssue {
 export interface RefusedIssue extends NewIssue {
   error: Error
 }
-
-const given = <T extends object>(values: T) =>
-  Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as Partial<T>
 
 export function createNewIssues() {
   const sending = new Map<string, NewIssue>()

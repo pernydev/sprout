@@ -3,7 +3,6 @@
  * that refuses. Changes to the same thing are sent one after the other, in the order in which they were made.
  */
 import {
-  ApiError,
   type CommentBody,
   ConnectionError,
   type IssueDraft,
@@ -18,6 +17,7 @@ import {
   toProjectBody,
   uploadFile,
 } from '@/lib/api/client'
+import { given } from '@/lib/given'
 import type { Issue, IssueStatus, Named, WorkspaceStatus } from '@/lib/types'
 import type { Copy } from './copy'
 import { byPlace } from './order'
@@ -74,8 +74,6 @@ const TEAM_COLORS = ['#22d3ee', '#f87171', '#a3e635', '#c084fc', '#fbbf24']
 const NOTIFICATIONS = 'notifications'
 const STATUSES = 'statuses'
 
-/** Without what is undefined, which means that it stays as it is. */
-const given = <T extends object>(values: T) => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as Partial<T>
 const idIn = (named: Named | null | undefined) => (named === undefined ? undefined : (named?.id ?? null))
 
 export function createChanges(copy: Copy, { send, details, findIssue, me, isOnline, now, newId, onMade }: Outside) {
@@ -83,8 +81,6 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
   const queues = new Map<string, Promise<unknown>>()
   /** Why something that was shown does not exist after all. */
   const refused = new Map<string, unknown>()
-  /** The ids of issues of which nobody knows whether they were created, by what was sent. */
-  const unanswered = new Map<string, string>()
 
   const today = () => new Date(now()).toISOString()
   const requireConnection = () => {
@@ -195,10 +191,9 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
     change<void, void>({ about: [NOTIFICATIONS], shows: { effects }, request: () => send(method, path, body), made: () => ({ result: undefined }) })
 
   return {
-    createIssue(draft: IssueDraft & { id?: string }): Promise<Issue> {
-      const same = JSON.stringify(draft)
-      const id = draft.id ?? unanswered.get(same) ?? newId()
-      const { title, priority = 'none', description, teamId } = draft
+    /** Sent again with the same `id`, it finds the issue that may have been created although no answer came. */
+    createIssue(draft: IssueDraft & { id: string }): Promise<Issue> {
+      const { id, title, priority = 'none', description, teamId } = draft
       const status = draft.statusId === undefined ? inCategory('todo')[0] : copy.get('status', draft.statusId)
       const parentId = parentIn(draft.parent) ?? null
       const at = today()
@@ -219,7 +214,6 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
         updatedAt: at,
       })
       const link = linkProject(draft.project, teamId)
-      const { id: _id, ...sent } = draft
       return changeIssue(
         {
           creates: id,
@@ -231,23 +225,12 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
             creation: { id, teamId, number: null },
             text: { issueId: id, description },
           },
-          request: () => send<WireIssue>('POST', '/issues', { id, ...issueBody(sent, parentId ?? undefined) }),
+          request: () => send<WireIssue>('POST', '/issues', issueBody(draft, parentId ?? undefined)),
         },
         ({ key, title, createdAt, updatedAt }) => ({
           effects: [effect('issue', id, (known, names) => known ?? { ...row(names), key, title, createdAt, updatedAt }), ...link],
           creation: { id, teamId, number: Number(key.split('-').at(-1)) },
         }),
-      ).then(
-        (issue) => {
-          unanswered.delete(same)
-          return issue
-        },
-        (error: unknown) => {
-          // Sent again as it is, it finds the issue that may have been created all the same.
-          if (error instanceof ApiError) unanswered.delete(same)
-          else unanswered.set(same, id)
-          throw error
-        },
       )
     },
 

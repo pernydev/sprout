@@ -213,8 +213,8 @@ describe('a new issue', () => {
 
   test('shows at once with a guessed key, and gets the real one', async () => {
     const { copy, changes, requests, keys, views, outcome } = open({ issue: [issue('1'), issue('4')] })
-    const one = outcome(changes.createIssue({ teamId: 'eng', title: 'One', description: 'Text' }))
-    void changes.createIssue({ teamId: 'eng', title: 'Two' })
+    const one = outcome(changes.createIssue({ id: 'new1', teamId: 'eng', title: 'One', description: 'Text' }))
+    void changes.createIssue({ id: 'new2', teamId: 'eng', title: 'Two' })
     assert.deepEqual(keys(), ['ENG-1', 'ENG-4', 'ENG-5', 'ENG-6'])
     assert.deepEqual([copy.textOf('new1').description, copy.isBeingCreated('new1')], ['Text', true])
     await settle()
@@ -231,8 +231,8 @@ describe('a new issue', () => {
 
   test('that the copy has before the answer comes is there once, and does not count twice', async () => {
     const { copy, changes, requests, keys, waits } = open()
-    void changes.createIssue({ teamId: 'eng', title: 'One' })
-    void changes.createIssue({ teamId: 'eng', title: 'Two' })
+    void changes.createIssue({ id: 'new1', teamId: 'eng', title: 'One' })
+    void changes.createIssue({ id: 'new2', teamId: 'eng', title: 'Two' })
     await settle()
     copy.apply({ from: 10, to: 11, rows: { issue: [issue('new1', { key: 'ENG-5' })], team: [team('eng', { nextIssueNumber: 6 })] } })
     assert.deepEqual(keys(), ['ENG-5', 'ENG-6'])
@@ -242,10 +242,10 @@ describe('a new issue', () => {
 
   test('is changed, commented on and deleted by its id, and not before it exists', async () => {
     const { changes, requests, show, paths, views } = open()
-    void changes.createIssue({ teamId: 'eng', title: 'One' })
+    void changes.createIssue({ id: 'new1', teamId: 'eng', title: 'One' })
     void changes.updateIssue('ENG-5', { title: 'Better' })
     void changes.addComment('new1', { body: 'Hi', files: [] })
-    void changes.createIssue({ teamId: 'eng', title: 'Part', parent: { key: 'ENG-5', title: 'One', status: 'todo' } })
+    void changes.createIssue({ id: 'new2', teamId: 'eng', title: 'Part', parent: { key: 'ENG-5', title: 'One', status: 'todo' } })
     assert.deepEqual(show('new1', 'title', 'subIssueCount'), ['Better', 1])
     await settle()
     assert.deepEqual(paths(), ['POST /issues'])
@@ -261,34 +261,14 @@ describe('a new issue', () => {
   test('that is refused takes along what was waiting for it, which is never sent', async () => {
     const { changes, requests, views, outcome } = open()
     const all = [
-      outcome(changes.createIssue({ teamId: 'eng', title: 'One' })),
+      outcome(changes.createIssue({ id: 'new1', teamId: 'eng', title: 'One' })),
       outcome(changes.updateIssue('new1', { title: 'Better' })),
-      outcome(changes.createIssue({ teamId: 'eng', title: 'Part', parent: { id: 'new1', key: 'ENG-5', title: 'One', status: 'todo' } })),
+      outcome(changes.createIssue({ id: 'new2', teamId: 'eng', title: 'Part', parent: { id: 'new1', key: 'ENG-5', title: 'One', status: 'todo' } })),
     ]
     await settle()
     await requests[0].refuse(refusal('confirm_public', 409))
     assert.deepEqual((await Promise.all(all)).map(([how, error]) => [how, error.code]), Array(3).fill(['refused', 'confirm_public']))
     assert.deepEqual([requests.length, views.issues()], [1, []])
-  })
-
-  test('sent again after nobody knew whether it arrived has the same id', async () => {
-    const { changes, requests, outcome } = open()
-    const draft = { teamId: 'eng', title: 'One' }
-    const lost = outcome(changes.createIssue(draft))
-    await settle()
-    await requests[0].refuse(new ConnectionError('Gone.'))
-    assert.equal((await lost)[0], 'refused')
-    void changes.createIssue({ ...draft, title: 'Another' })
-    await settle()
-    const again = outcome(changes.createIssue({ ...draft }))
-    await requests[1].answer(wire('new2', { key: 'ENG-5' }))
-    assert.deepEqual(requests.map(({ body }) => body.id), ['new1', 'new2', 'new1'])
-    await requests[2].answer(wire('new1', { key: 'ENG-6' }))
-    assert.equal((await again)[0], 'ok')
-    // The next one that looks like it is a new one.
-    void changes.createIssue(draft)
-    await settle()
-    assert.equal(requests[3].body.id, 'new3')
   })
 
   test('that was created although nobody heard so can be changed once the copy has it', async () => {
@@ -310,7 +290,7 @@ describe('a new issue', () => {
     void changes.createProject({ name: 'Launch' })
     const [bug] = views.labels()
     const [launch] = views.projects()
-    void changes.createIssue({ teamId: 'eng', title: 'One', labels: [bug], project: launch })
+    void changes.createIssue({ id: 'new1', teamId: 'eng', title: 'One', labels: [bug], project: launch })
     assert.deepEqual(show('ENG-5', 'labels', 'project'), [[{ id: 'new1', name: 'Bug' }], { id: 'new2', name: 'Launch' }])
     await settle()
     assert.equal(requests.length, 2)
@@ -329,7 +309,7 @@ describe('a new issue', () => {
     void changes.createTeam({ name: 'Design', key: 'des' })
     const design = views.teams().find(({ key }: any) => key === 'DES')
     assert.equal(design.joined, true)
-    void changes.createIssue({ teamId: design.id, title: 'One' })
+    void changes.createIssue({ id: 'new2', teamId: design.id, title: 'One' })
     assert.deepEqual(keys(), ['DES-1'])
     await settle()
     await requests[0].answer({ id: 'design', name: 'Design', key: 'DES', icon: 'flag', color: '#000', joined: true }, 11)

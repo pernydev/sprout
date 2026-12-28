@@ -38,8 +38,11 @@ const after: Outside['after'] = (ms, run) => {
 
 const LOAD_AGAIN_AFTER = 60_000
 
-/** Loads the page anew. If that brings back the same page, it is still being updated, so not again at once. */
+const isTyping = () => document.activeElement?.matches('input, textarea') || document.querySelector('[role="dialog"]') !== null
+
+/** Loads the page anew, unless that would lose what is being typed. If it brings back the same page, it is still being updated, so not again at once. */
 function loadAnew() {
+  if (isTyping()) return false
   const key = 'sprout.sync.loaded-anew'
   try {
     if (Date.now() - Number(window.sessionStorage.getItem(key)) < LOAD_AGAIN_AFTER) return false

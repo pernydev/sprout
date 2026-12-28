@@ -388,7 +388,7 @@ Together these keep the audit trail: who started what, where it could push, and 
 | Under 760px (panel width) | One column. State and actions come first, then activity |
 | Phone, under 560px | Stop stays fixed at the bottom with 40px targets. Commands are folded to one line. The dialog fills the screen, with one repository per row. A stack is a vertical list with 40px rows, folded to "2 of 3" until tapped. No sideways scrolling except inside code |
 
-The page asks for new entries every 2 seconds while open. That suits the app today, which has no live updates, and needs no change to the proxy.
+The page asks for new entries every 2 seconds while open. Logs are not among what is [synced](sync.md).
 
 **Settings.** *Account → Agents*: connect and disconnect Claude Code. *Workspace → Agents*, for owners: turn agents on, exclude repositories, set the branch prefix and tools image, and the two risky switches, both off: *publish to public repositories after opening private ones* and *change workflow files*. It also shows the branch protection list and warnings. *Admin → Agents*: runner health, an off switch, current runs.
 

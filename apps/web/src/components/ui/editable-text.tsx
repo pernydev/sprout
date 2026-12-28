@@ -35,6 +35,7 @@ export function EditableText({
   function commit() {
     const next = draft.trim()
     if (required && !next) return setDraft(value)
+    setDraft(next)
     if (next === value) return
     Promise.resolve(onCommit(next)).catch(() => setDraft((current) => (current === next ? value : current)))
   }

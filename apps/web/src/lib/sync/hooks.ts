@@ -187,7 +187,7 @@ function useChange<TInput, TResult>(change: (changes: SyncChanges, input: TInput
  * Creates an issue, which every list shows at once with a key that is a guess. To open it before it is saved,
  * pass an `id` from `newIssueId` and go by that. Answers with the issue and its real key.
  */
-export const useCreateIssue = () => useChange((changes, draft: IssueDraft & { id?: string }) => changes.createIssue(draft))
+export const useCreateIssue = () => useChange((changes, draft: IssueDraft & { id: string }) => changes.createIssue(draft))
 
 const ISSUE_FAILURE = 'The issue could not be saved, so it is back as it was. Try again.'
 

@@ -29,8 +29,6 @@ export type SyncedNotification =
 export interface IssueFilter {
   teamId?: string
   projectId?: string
-  /** Id of the issue they are sub-issues of. */
-  parentId?: string
 }
 
 export interface PullFilter {
@@ -333,18 +331,13 @@ export function createViews(copy: Copy) {
 
   return {
     issues(filter: IssueFilter = {}): SyncedIssue[] {
-      const { teamId, projectId, parentId } = filter
+      const { teamId, projectId } = filter
       refresh()
-      if (teamId === undefined && projectId === undefined && parentId === undefined) return allIssues
-      return view<SyncedIssue[]>(JSON.stringify(['issues', teamId, projectId, parentId]), ['issue', 'status', 'member', 'project', 'label'], (before) =>
+      if (teamId === undefined && projectId === undefined) return allIssues
+      return view<SyncedIssue[]>(JSON.stringify(['issues', teamId, projectId]), ['issue', 'status', 'member', 'project', 'label'], (before) =>
         keepList(
           before,
-          allIssues.filter(
-            (issue) =>
-              (teamId === undefined || issue.teamId === teamId) &&
-              (projectId === undefined || issue.project?.id === projectId) &&
-              (parentId === undefined || issue.parent?.id === parentId),
-          ),
+          allIssues.filter((issue) => (teamId === undefined || issue.teamId === teamId) && (projectId === undefined || issue.project?.id === projectId)),
         ),
       )
     },
