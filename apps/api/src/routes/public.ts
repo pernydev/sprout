@@ -68,7 +68,7 @@ async function withLabels<T extends { id: string }>(rows: T[]) {
 
 type Entry = Awaited<ReturnType<typeof loadActivity>>[number]
 
-const publicEntry = ({ id, actor, agentRunId, body, attachments, createdAt }: Omit<Entry, 'type' | 'target' | 'replies'>) => ({
+const publicEntry = ({ id, actor, agentRunId, body, attachments, createdAt }: Omit<Entry, 'type' | 'target' | 'mergedPullRequest' | 'replies'>) => ({
   id,
   actor: actor && { name: actor.name },
   isAgent: agentRunId !== null,

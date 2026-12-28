@@ -383,6 +383,8 @@ export interface Team {
   icon: string
   /** What a built-in icon is drawn in: a hex colour, such as `#22d3ee`. */
   color: string
+  /** Whether merging a pull request that says it closes an issue moves that to Done. */
+  closeOnMerge: boolean
   /** Whether the signed-in user is a member. */
   joined: boolean
 }
@@ -426,8 +428,8 @@ export interface Project extends ProjectOverview {
   teams: (Named & { key: string })[]
 }
 
-export type PublicTeam = Omit<Team, 'joined'>
-export type TeamChanges = Partial<Pick<Team, 'name' | 'icon' | 'color'>>
+export type PublicTeam = Omit<Team, 'joined' | 'closeOnMerge'>
+export type TeamChanges = Partial<Pick<Team, 'name' | 'icon' | 'color' | 'closeOnMerge'>>
 
 /** A public project, as anyone sees it without signing in. */
 export interface PublicProject {
@@ -629,6 +631,8 @@ interface WireReply extends WireAuthor {
 
 interface WireEvent extends WireReply {
   type: ActivityType
+  /** Set if merging this pull request did it. Left out on public pages. */
+  mergedPullRequest?: { id: string; number: number } | null
   target: string | null
   replies: WireReply[]
 }
@@ -685,7 +689,7 @@ export function timeInWords(time: string) {
 
 /** An agent acts for the person who started it, and is never shown as them. */
 function toAuthor({ actor, agentRunId, isAgent = Boolean(agentRunId) }: WireAuthor) {
-  const name = actor?.name ?? 'Deleted user'
+  const name = actor?.name ?? 'Someone'
   return { actor: isAgent ? `Agent for ${name}` : name, isAgent, agentRunId: agentRunId ?? undefined }
 }
 
@@ -694,6 +698,7 @@ function toEvent(event: WireEvent): ActivityEvent {
     id: event.id,
     type: event.type,
     ...toAuthor(event),
+    mergedPullRequest: event.mergedPullRequest ?? undefined,
     time: relativeTime(event.createdAt),
     target: event.target ?? undefined,
     body: event.body ?? undefined,

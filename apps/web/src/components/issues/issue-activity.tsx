@@ -180,6 +180,14 @@ export function IssueActivity({
             <div className={styles.eventMain}>
               <p className={styles.eventLine}>
                 <Actor by={event} /> <span className={styles.eventText}>{meta.describe(event)}</span>
+                {event.mergedPullRequest && (
+                  <span className={styles.eventText}>
+                    {' by merging '}
+                    <Link to="/pull-requests/$pullRequestId" params={{ pullRequestId: event.mergedPullRequest.id }} className={`${styles.actor} ${styles.agentLink}`}>
+                      #{event.mergedPullRequest.number}
+                    </Link>
+                  </span>
+                )}
                 <span className={styles.time}>{event.time}</span>
               </p>
               <AttachmentList attachments={event.attachments} />

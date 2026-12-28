@@ -401,6 +401,8 @@ export const teams = pgTable(
     color: text().notNull().default('#22d3ee'),
     /** The number the team's next issue will get. */
     nextIssueNumber: integer().notNull().default(1),
+    /** Whether merging a pull request that says it closes an issue moves that to Done. */
+    closeOnMerge: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
   (table) => [unique().on(table.workspaceId, table.key)],
@@ -564,6 +566,8 @@ export const issueEvents = pgTable(
     agentRunId: uuid().references((): AnyPgColumn => agentRuns.id, { onDelete: 'set null' }),
     /** The runner's id for what the agent asked for, so that it is done once. */
     agentRequestId: uuid(),
+    /** Set if merging this pull request did it. The actor is who merged it, if Sprout knows them. */
+    pullRequestId: uuid().references((): AnyPgColumn => pullRequests.id, { onDelete: 'set null' }),
     /** Display text for what the event points at: the new status, assignee or label, the key of the parent issue, or who is mentioned. */
     target: text(),
     body: text(),
@@ -571,7 +575,7 @@ export const issueEvents = pgTable(
     attachments: jsonb().$type<Attachment[]>().notNull().default(sql`'[]'::jsonb`),
     createdAt: createdAt(),
   },
-  (table) => [index().on(table.issueId), unique().on(table.agentRunId, table.agentRequestId)],
+  (table) => [index().on(table.issueId), index().on(table.pullRequestId), unique().on(table.agentRunId, table.agentRequestId)],
 )
 
 /** Files on their way to a comment that has not been sent yet. If it never is, they are removed after a day. */
@@ -735,6 +739,8 @@ export const pullRequestIssues = pgTable(
     source: text().notNull(),
     /** Someone removed it, so mentioning it again does not bring it back. */
     removed: boolean().notNull().default(false),
+    /** Its description says that it closes the issue, and it goes into the default branch. */
+    closes: boolean().notNull().default(false),
   },
   (table) => [primaryKey({ columns: [table.pullRequestId, table.issueId] }), index().on(table.issueId)],
 )

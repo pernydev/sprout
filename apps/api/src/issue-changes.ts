@@ -1,4 +1,4 @@
-/** Changes to an issue that both people and agents can make, with their timeline entry and news in inboxes. */
+/** Changes to an issue that people, agents and merged pull requests can make, with their timeline entry and news in inboxes. */
 import { and, asc, eq, sql } from 'drizzle-orm'
 import type { Transaction } from './connections/lock.ts'
 import { type Attachment, issueEvents, issueStatuses, issues } from './db/schema.ts'
@@ -9,14 +9,17 @@ import { notify } from './notify.ts'
 type StatusCategory = typeof issues.$inferSelect.status
 
 export interface Author {
-  userId: string
+  /** Null for someone who merged a pull request at the host, and whom Sprout does not know. */
+  userId: string | null
   /** Set if an agent does it on behalf of that person: its run, and which of its requests this is. */
   agent?: { runId: string; requestId: string }
+  /** Set if merging this pull request does it. */
+  pullRequestId?: string
 }
 
 type Issue = Pick<typeof issues.$inferSelect, 'id' | 'workspaceId' | 'assigneeId' | 'createdById'>
 
-const signed = ({ userId, agent }: Author) => ({ actorId: userId, agentRunId: agent?.runId, agentRequestId: agent?.requestId })
+const signed = ({ userId, agent, pullRequestId }: Author) => ({ actorId: userId, agentRunId: agent?.runId, agentRequestId: agent?.requestId, pullRequestId })
 
 /** `parent`: the comment it is a reply to, which is not a reply itself. Returns its ID. */
 export async function addComment(

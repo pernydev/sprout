@@ -141,6 +141,8 @@ export interface ActivityEvent {
   /** The agent's run. Left out on public pages. */
   agentRunId?: string
   time: string
+  /** Set if merging this pull request did it. Left out on public pages. */
+  mergedPullRequest?: { id: string; number: number }
   /** What the event points at: the person assigned, the new status or label, the key of the parent issue, or who is mentioned. */
   target?: string
   /** Text written by the actor, for comments. */

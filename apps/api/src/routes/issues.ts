@@ -14,6 +14,7 @@ import {
   issues,
   labels,
   projects,
+  pullRequests,
   teams,
   uploads,
   users,
@@ -176,6 +177,8 @@ export async function loadActivity(database: Database, issueId: string, key: str
       actorName: users.name,
       /** Set if an agent did it for the actor. Clients have to show that. */
       agentRunId: issueEvents.agentRunId,
+      /** Set if merging it did this. */
+      mergedPullRequest: { id: pullRequests.id, number: pullRequests.number },
       target: issueEvents.target,
       body: issueEvents.body,
       attachments: issueEvents.attachments,
@@ -183,6 +186,7 @@ export async function loadActivity(database: Database, issueId: string, key: str
     })
     .from(issueEvents)
     .leftJoin(users, eq(users.id, issueEvents.actorId))
+    .leftJoin(pullRequests, eq(pullRequests.id, issueEvents.pullRequestId))
     .where(eq(issueEvents.issueId, issueId))
     // What is recorded along with the creation has the same time.
     .orderBy(asc(issueEvents.createdAt), sql`${issueEvents.type} <> 'created'`, asc(issueEvents.id))
@@ -191,7 +195,7 @@ export async function loadActivity(database: Database, issueId: string, key: str
     ...event,
     parentId,
     attachments: attachments.map(({ id, name, size }) => ({ name, size, url: id ? `/api/issues/${key}/attachments/${id}` : null })),
-    // The actor is null if their account has since been deleted.
+    // The actor is null if their account has since been deleted, or if Sprout does not know who merged the pull request.
     actor: actorId && actorName ? { id: actorId, name: actorName } : null,
   }))
 
@@ -201,7 +205,7 @@ export async function loadActivity(database: Database, issueId: string, key: str
       ...event,
       replies: events
         .filter((reply) => reply.parentId === event.id)
-        .map(({ parentId: _replyParent, type: _type, target: _target, ...reply }) => reply),
+        .map(({ parentId: _replyParent, type: _type, target: _target, mergedPullRequest: _merged, ...reply }) => reply),
     }))
 }
 
