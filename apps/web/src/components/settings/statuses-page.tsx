@@ -51,15 +51,17 @@ function NewStatusRow({ category, onClose }: { category: IssueStatus; onClose: (
   )
 }
 
-function DeleteDialog({ status, next, onClose }: { status: WorkspaceStatus; next: WorkspaceStatus; onClose: () => void }) {
+/** `next`: where its issues go. Missing if someone else has just removed the others, and then this one has to stay. */
+function DeleteDialog({ status, next, onClose }: { status: WorkspaceStatus; next?: WorkspaceStatus; onClose: () => void }) {
   const remove = useDeleteStatus()
   return (
     <ConfirmDialog
       title={`Delete ${status.name}?`}
-      description={`Issues with this status move to ${next.name}.`}
+      description={next ? `Issues with this status move to ${next.name}.` : 'Every group needs a status.'}
       error={remove.isError && messageOf(remove.error, 'The status could not be deleted. Try again.')}
       confirmLabel="Delete status"
       isPending={remove.isPending}
+      isDisabled={!next}
       onConfirm={() => remove.mutate(status.id, { onSuccess: onClose })}
       onClose={onClose}
     />
@@ -163,8 +165,9 @@ function StatusEditor({ saved }: { saved: Order }) {
   const [moved, setMoved] = useState<Order | null>(null)
   const isDragging = useRef(false)
   const [adding, setAdding] = useState<IssueStatus | null>(null)
-  const [deleting, setDeleting] = useState<WorkspaceStatus | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const all = Object.values(saved).flat()
+  const deleting = all.find(({ id }) => id === deletingId)
 
   const save = (id: string, category: IssueStatus, position: number) =>
     move.mutate({ id, category, position }, { onSettled: () => isDragging.current || setMoved(null) })
@@ -193,7 +196,7 @@ function StatusEditor({ saved }: { saved: Order }) {
                   status={status}
                   category={category}
                   isOnly={saved[status.category].length === 1}
-                  onDelete={() => setDeleting(status)}
+                  onDelete={() => setDeletingId(status.id)}
                   onDragStart={() => {
                     isDragging.current = true
                   }}
@@ -213,8 +216,8 @@ function StatusEditor({ saved }: { saved: Order }) {
       {deleting && (
         <DeleteDialog
           status={deleting}
-          next={saved[deleting.category].find(({ id }) => id !== deleting.id)!}
-          onClose={() => setDeleting(null)}
+          next={saved[deleting.category].find(({ id }) => id !== deleting.id)}
+          onClose={() => setDeletingId(null)}
         />
       )}
     </Reorder.Board>
