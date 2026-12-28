@@ -18,7 +18,7 @@
   height: 36px;
   align-items: center;
   gap: 10px;
-  padding: 0 6px 0 34px;
+  padding: 0 6px 0 0;
   border-radius: var(--radius-row);
   background:
     linear-gradient(to right, color-mix(in oklab, var(--status) 9%, transparent), transparent 60%),
@@ -26,13 +26,34 @@
   /* Rows pass behind the head, not through the notches of its corners. */
   box-shadow: 0 -8px 0 var(--surface);
 }
-.groupTitle { margin: 0; font-size: var(--text-sm); font-weight: 550; }
-.groupCount { color: var(--text-muted); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.groupTitle { min-width: 0; flex: 1; margin: 0; font-size: var(--text-sm); font-weight: 550; }
+.groupToggle {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 0 34px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.groupToggle:focus-visible { outline: 2px solid var(--link-accent); outline-offset: -2px; }
+/* Above the boxes that select a row. */
+.groupChevron { position: absolute; left: 10px; color: var(--text-muted); }
+.groupToggle[aria-expanded="false"] .groupChevron { rotate: -90deg; }
+.groupHead > .placeholderDot { margin-left: 34px; }
+.groupCount { color: var(--text-muted); font-size: var(--text-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
 .groupAdd {
   display: grid;
   width: 28px;
   height: 28px;
-  margin-left: auto;
+  flex: none;
   place-items: center;
   border: 0;
   border-radius: 7px;
@@ -42,6 +63,7 @@
 }
 .groupAdd:focus-visible { outline: 2px solid var(--link-accent); outline-offset: 1px; }
 @media (hover: hover) and (pointer: fine) {
+  .groupToggle[aria-expanded="true"]:not(:hover, :focus-visible) .groupChevron { opacity: 0; }
   .groupAdd:hover { background: var(--overlay-hover); color: var(--foreground); }
 }
 
@@ -65,14 +87,15 @@
 /* The highlight and the selection come and go without a transition: they have to keep up with a held key. */
 .row { --row-hover: color-mix(in oklab, var(--surface-raised) 95%, var(--foreground)); --row-selected: color-mix(in oklab, var(--accent) 24%, var(--surface)); --row-focus: color-mix(in oklab, var(--text-muted) 75%, var(--surface)); }
 .row[data-active] { background: var(--row-hover); }
-.row[data-selected] { background: var(--row-selected); }
-.row[data-selected][data-active] { background: color-mix(in oklab, var(--row-selected) 92%, var(--foreground)); }
-.row[data-selected] .key { color: var(--text-secondary); }
+/* The greys for borders are darker than this blue. */
+.row[data-selected] { --border: color-mix(in oklab, var(--foreground) 20%, transparent); --border-strong: color-mix(in oklab, var(--foreground) 32%, transparent); background: var(--row-selected); }
+.row[data-selected][data-active] { background: color-mix(in oklab, var(--accent) 36%, var(--surface)); }
+.row[data-selected] :is(.key, .subline, .sublineMore) { color: var(--text-secondary); }
 /* Selected rows that touch read as one block. */
 .row[data-selected] + .row[data-selected] { border-top-left-radius: 0; border-top-right-radius: 0; }
 .row[data-selected]:has(+ .row[data-selected]) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 /* On public pages, which have no highlight of their own. */
-@media (hover: hover) and (pointer: fine) { .row:not([data-key], .rowPlaceholder):hover { background: var(--row-hover); } }
+@media (hover: hover) and (pointer: fine) { .row:not([data-id], .rowPlaceholder):hover { background: var(--row-hover); } }
 /* What is finished steps back. */
 .row[data-status="done"] .issueTitle { color: var(--text-secondary); font-weight: 450; }
 .row > input { position: absolute; left: 9px; }
@@ -142,7 +165,10 @@
   .label:not([data-extra]):not([data-more]) { display: block; max-width: 112px; flex: 0 1 auto; overflow: hidden; line-height: 20px; text-overflow: ellipsis; }
 }
 @container (max-width: 560px) {
-  .groupHead { height: 44px; padding-left: 14px; padding-right: 2px; }
+  .groupHead { height: 44px; padding-right: 2px; }
+  .groupToggle { height: 44px; padding-left: 14px; }
+  .groupChevron { position: static; order: 1; }
+  .groupHead > .placeholderDot { margin-left: 14px; }
   .rows { padding-top: 0; }
   .group { contain-intrinsic-size: auto calc(44px + var(--rows, 6) * 60px); }
   .groupAdd { width: 40px; height: 40px; }

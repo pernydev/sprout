@@ -94,6 +94,7 @@
   color: var(--text-muted);
 }
 .crumbKey {
+  user-select: text;
   flex: none;
   color: var(--foreground);
   font-weight: 500;
@@ -226,6 +227,7 @@
   border-top: 1px solid var(--border-subtle);
 }
 .issueTitle {
+  user-select: text;
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-lg);
@@ -374,6 +376,7 @@
   font-weight: 500;
 }
 .recentBody {
+  user-select: text;
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;

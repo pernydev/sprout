@@ -6,11 +6,11 @@ import { EmptyState } from '@/components/ui/empty-state/empty-state'
 import styles from '@/components/teams/team-pages.module.css'
 import { Icon } from '@/components/ui/lib/icons'
 import { TeamIcon } from '@/components/teams/team-icon'
-import { TeamMenu } from '@/components/teams/team-menu'
+import { Button } from '@/components/ui/button/button'
 import { ButtonLink } from '@/components/ui/button-link'
 import { SkeletonBlock } from '@/components/ui/skeleton-block'
 import { usePageTitle } from '@/hooks/use-page-title'
-import { useSyncStatus, useTeam } from '@/lib/sync'
+import { useJoinTeam, useSyncStatus, useTeam } from '@/lib/sync'
 
 /** Wraps every page under `/teams/$teamKey`, so each can assume the team exists. */
 export const Route = createFileRoute('/_app/teams/$teamKey')({
@@ -22,6 +22,7 @@ function TeamLayout() {
   const path = useLocation({ select: location => location.pathname })
   const team = useTeam(teamKey)
   const { error, retry } = useSyncStatus()
+  const join = useJoinTeam()
   usePageTitle(team === null ? 'Team not found' : undefined)
 
   if (team === undefined) {
@@ -60,7 +61,7 @@ function TeamLayout() {
     <>
       <header className={styles.bar}>
         <NavigationButton />
-        <div className={styles.identity}><TeamIcon team={team} /><span className="truncate">{team.name}</span><TeamMenu key={team.id} team={team} /></div>
+        <div className={styles.identity}><TeamIcon team={team} /><span className="truncate">{team.name}</span></div>
         <nav aria-label="Team" className={styles.tabs}>
           {([
             ['Issues', '/teams/$teamKey/issues'],
@@ -72,6 +73,15 @@ function TeamLayout() {
             <Link key={to} to={to} params={{ teamKey }} activeOptions={{ exact: true }} className={styles.tab}>{label}</Link>
           ))}
         </nav>
+        {!team.joined && (
+          <Button size="sm" variant="secondary" className={styles.join} disabled={join.isPending} onClick={(event) => {
+            // This button is gone then, so the focus moves to the page that is open.
+            event.currentTarget.parentElement?.querySelector<HTMLElement>('[aria-current="page"]')?.focus()
+            join.mutate(team.id)
+          }}>
+            Join team
+          </Button>
+        )}
       </header>
       <div key={path} className={styles.outlet}><Outlet /></div>
     </>

@@ -118,6 +118,7 @@ function Password({ hasPassword }: { hasPassword: boolean }) {
           label={hasPassword ? 'Change password' : 'Set password'}
           pendingLabel="Saving…"
           pending={change.isPending}
+          disabled={!current && !next && !confirm}
           error={
             change.isError && !currentWrong
               ? messageOf(change.error, 'Your password could not be changed. Try again.')

@@ -34,7 +34,7 @@
 
 /* Floats over the list, with room after the last row so that every one can be scrolled clear of it. */
 .dock { position: sticky; z-index: 3; bottom: 16px; display: grid; height: 0; margin-top: 60px; align-content: end; justify-content: center; }
-.root[data-selecting] [data-key] { scroll-margin-bottom: 90px; }
+.root[data-selecting] [data-id] { scroll-margin-bottom: 90px; }
 .bar {
   display: flex;
   align-items: center;

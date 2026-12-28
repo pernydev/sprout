@@ -82,6 +82,7 @@
   padding: 32px var(--gutter) 60px;
 }
 .settings-heading { display: flex; align-items: start; gap: 16px; }
+@media (min-width: 768px) { .settings-heading:not(:has(p)) { align-items: center; } }
 .settings-heading h2 { font-size: var(--text-lg); letter-spacing: -.015em; }
 .settings-heading p { line-height: 1.55; }
 .settings-body .rounded-lg.border {

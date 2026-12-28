@@ -1,4 +1,4 @@
-import { UserGroupIcon } from '@hugeicons/core-free-icons'
+import { UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { useState, type FormEvent } from 'react'
 import { FormFooter } from '@/components/settings/form-footer'
 import { SettingsButton } from '@/components/settings/settings-button'
@@ -12,9 +12,9 @@ import { MultiMenu } from '@/components/ui/option-menu'
 import menuStyles from '@/components/ui/option-menu.module.css'
 import { useDefaultStatus } from '@/hooks/use-default-status'
 import { usePageTitle } from '@/hooks/use-page-title'
-import { type Team, type TeamChanges, messageOf } from '@/lib/api/client'
+import { type Member, type Team, type TeamChanges, messageOf } from '@/lib/api/client'
 import { useSession } from '@/lib/session'
-import { useMembers, useSetTeamMember, useTeamMembers, useUpdateTeam } from '@/lib/sync'
+import { useLeaveTeam, useMembers, useSetTeamMember, useTeamMembers, useUpdateTeam } from '@/lib/sync'
 import { TeamIconField } from './team-icon-field'
 
 export function TeamSettingsPage({ team }: { team: Team }) {
@@ -81,11 +81,11 @@ function TeamPullRequests({ team }: { team: Team }) {
   const update = useUpdateTeam(team.id)
   const done = useDefaultStatus('done')
   return (
-    <Section title="Pull requests" description="What happens to the team's issues when a pull request is merged.">
+    <Section title="Pull requests">
       <div className="rounded-lg border p-4">
         <Toggle
           label={`Move issues to ${done}`}
-          description={`When the description says that it closes them, such as "Closes ${team.key}-123", and it is merged into the default branch.`}
+          description={`When a pull request that says it closes them, such as "Closes ${team.key}-123", is merged into the default branch.`}
           checked={(update.isPending ? update.variables : team).closeOnMerge === true}
           disabled={update.isPending}
           onChange={(closeOnMerge) => update.mutate({ closeOnMerge })}
@@ -105,32 +105,34 @@ function TeamMembers({ team }: { team: Team }) {
   const everyone = useMembers() ?? []
   const members = useTeamMembers(team.id) ?? []
   const setMember = useSetTeamMember(team.id)
-  const inTeam = new Set(members.map(({ id }) => id))
-
-  function change(next: string[]) {
-    const person = everyone.find(({ id }) => next.includes(id) !== inTeam.has(id))
-    if (person) setMember.mutate({ userId: person.id, isMember: !inTeam.has(person.id) })
-  }
+  const leave = useLeaveTeam()
+  const inTeam = members.map(({ id }) => id)
+  // Those who were not in the team when the menu was opened. Whoever is added stays in it, ticked, so that nothing moves.
+  const [candidates, setCandidates] = useState<Member[]>([])
 
   return (
     <Section
       title="Members"
-      description="People in the team have it in their sidebar. Everyone in the workspace can open it and work on its issues."
       action={
         <MultiMenu
-          label="People in the workspace"
+          label="Add members"
           align="end"
-          options={everyone.map((person) => ({
+          empty="Everyone is in this team"
+          onOpenChange={(isOpen) => isOpen && setCandidates(everyone.filter(({ id }) => !inTeam.includes(id)))}
+          options={candidates.map((person) => ({
             value: person.id,
             label: person.name,
             icon: <Avatar name={person.name} src={person.avatarUrl ?? undefined} size="sm" className={menuStyles.avatar} />,
           }))}
-          value={[...inTeam]}
-          onChange={change}
+          value={inTeam}
+          onChange={(next) => {
+            const person = candidates.find(({ id }) => next.includes(id) !== inTeam.includes(id))
+            if (person) setMember.mutate({ userId: person.id, isMember: next.includes(person.id) })
+          }}
           trigger={
             <SettingsButton data-primary>
-              <Icon icon={UserGroupIcon} />
-              Edit members
+              <Icon icon={UserAdd01Icon} />
+              Add members
             </SettingsButton>
           }
         />
@@ -144,7 +146,15 @@ function TeamMembers({ team }: { team: Team }) {
         <ul className="rounded-lg border">
           {members.map((member) => (
             <MemberRow key={member.id} member={member}>
-              <SettingsButton compact onClick={() => setMember.mutate({ userId: member.id, isMember: false })}>
+              <SettingsButton
+                compact
+                onClick={(event) => {
+                  // This button goes with its row, so the focus moves to "Add members".
+                  event.currentTarget.closest('section')?.querySelector('button')?.focus()
+                  if (member.id === currentUserId) leave.mutate(team.id)
+                  else setMember.mutate({ userId: member.id, isMember: false })
+                }}
+              >
                 {member.id === currentUserId ? 'Leave' : 'Remove'}
               </SettingsButton>
             </MemberRow>

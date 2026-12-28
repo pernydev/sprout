@@ -1,5 +1,6 @@
 .markdown {
   min-width: 0;
+  user-select: text;
   /* Where it is shown can set these two, whatever order the styles load in. */
   color: var(--markdown-color, color-mix(in oklab, var(--foreground) 92%, var(--surface)));
   font-size: var(--markdown-size, var(--text-base));

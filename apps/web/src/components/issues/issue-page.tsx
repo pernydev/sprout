@@ -30,6 +30,7 @@ import { Tooltip } from '@/components/ui/tooltip/tooltip'
 import { useIsPublic } from '@/hooks/use-is-public'
 import type { IssuePatch } from '@/lib/api/client'
 import { issueQuery } from '@/lib/api/queries'
+import { hasDraft } from '@/lib/has-draft'
 import { SHORTCUTS, type ShortcutId, useShortcut } from '@/lib/shortcuts'
 import { useAddComment, useDeleteIssue, useIssue, useIssueDetail, useMembers, useStatuses, useTeams } from '@/lib/sync'
 import { showNote } from '@/lib/toasts'
@@ -44,10 +45,6 @@ import { newIssues, useIsBeingCreated } from './new-issues'
 import { type Opened, type ShownIssue, isIssueId, showIssue } from './opened-issue'
 import { SubIssues } from './sub-issues'
 import { copyIssueKeys, copyIssueLinks, useIssueShortcuts } from './use-issue-shortcuts'
-
-/** Whether a comment, a reply or the description has something in it that was not sent, which leaving would lose. */
-const hasDraft = () =>
-  document.querySelector('main form :is(textarea:not(:placeholder-shown), [type="submit"]:enabled)') !== null
 
 function HeaderButton({ id, label = SHORTCUTS[id].label, icon, ...props }: { id: ShortcutId; label?: string; icon: typeof Copy01Icon } & ComponentProps<typeof Button>) {
   return (
@@ -151,6 +148,7 @@ export function IssuePage({ address, id = address }: Pick<Opened, 'address' | 'i
   const navigate = useNavigate()
   const router = useRouter()
   const deleteIssue = useDeleteIssue(id)
+  const { rememberFinal } = useChangeIssues()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   // While this is under way the issue is already gone from the copy.
   const [deleting, setDeleting] = useState(false)
@@ -187,9 +185,8 @@ export function IssuePage({ address, id = address }: Pick<Opened, 'address' | 'i
     if (!to) return false
     if (isHeld()) return
     stepWith(button)
-    const issueKey = newIssues.isBeingCreated(to.id) ? to.id : to.key
     // A reset would scroll it as far down as this one is.
-    void navigate({ to: '/issues/$issueKey', params: { issueKey }, replace: true, resetScroll: false })
+    void navigate({ to: '/issues/$issueKey', params: { issueKey: newIssues.addressOf(to) }, replace: true, resetScroll: false })
   }
 
   /** A click that a key makes counts no presses. */
@@ -212,6 +209,7 @@ export function IssuePage({ address, id = address }: Pick<Opened, 'address' | 'i
     setDeleting(true)
     deleteIssue.mutate(undefined, {
       onSuccess: () => {
+        rememberFinal(`${name} was deleted, which cannot be undone.`)
         setConfirmingDelete(false)
         void navigate({ to: '/issues' })
       },

@@ -416,6 +416,7 @@ export interface IssueDraft {
   statusId?: string
   priority?: IssuePriority
   assignee?: Named | null
+  deadline?: string | null
   project?: Named | null
   labels?: Named[]
   /** Makes it a sub-issue of this one. */

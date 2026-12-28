@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import toolbarStyles from '@/components/issues/issue-filters.module.css'
 import { ResultCount, useIssueFilters } from '@/components/issues/issue-filters'
-import { IssueList, IssueRowLayout, groupIssues } from '@/components/issues/issue-list'
+import { IssueList, IssueRowLayout, groupIssues, useFoldedGroups } from '@/components/issues/issue-list'
 import listStyles from '@/components/issues/issue-list.module.css'
 import { PRIORITY_LABEL, PriorityGlyph, StatusGlyph } from '@/components/issues/issue-meta'
 import { UnassignedMark } from '@/components/issues/issue-pickers'
@@ -78,6 +78,7 @@ function PublicIssueRow({ issue }: { issue: ListedIssue }) {
 
 function PublicIssues({ project, issues, truncated }: Pick<PublicProject, 'project' | 'issues' | 'truncated'>) {
   const search = useIssueFilters(issues)
+  const { folded, toggle } = useFoldedGroups()
 
   let body
   if (issues.length === 0) {
@@ -104,7 +105,7 @@ function PublicIssues({ project, issues, truncated }: Pick<PublicProject, 'proje
       />
     )
   } else {
-    body = <IssueList groups={groupIssues(search.visible, 'priority')} heading="h3" Row={PublicIssueRow} />
+    body = <IssueList groups={groupIssues(search.visible, 'priority')} heading="h3" Row={PublicIssueRow} folded={folded} onToggle={toggle} />
   }
 
   return (

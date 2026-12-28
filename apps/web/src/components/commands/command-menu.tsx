@@ -20,6 +20,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { nameOfIssues, useChangeIssues } from '@/components/issues/change-issues'
 import { ISSUE_FIELDS, type IssueField, useIssueFields } from '@/components/issues/issue-fields'
 import { StatusGlyph } from '@/components/issues/issue-meta'
+import { newIssues } from '@/components/issues/new-issues'
 import { copyIssueKeys, copyIssueLinks } from '@/components/issues/use-issue-shortcuts'
 import { TeamIcon } from '@/components/teams/team-icon'
 import { Icon } from '@/components/ui/lib/icons'
@@ -59,8 +60,9 @@ function Commands({ initialIssues, initialField, isMenu, close }: { initialIssue
   const projects = useProjects() ?? []
   const allIssues = useIssues() ?? []
   const [field, setField] = useState(initialField)
-  // Labels are ticked one after the other, so what the issues have changes while this is open.
-  const [issues, setIssues] = useState(initialIssues)
+  // As they are now: labels are ticked one after the other, and someone else may be changing them as well.
+  const known = new Map(allIssues.map((issue) => [issue.id, issue]))
+  const issues = initialIssues.flatMap(({ id }) => known.get(id) ?? [])
   const target = nameOfIssues(issues)
 
   // Each step is a list of its own, and the focus was in the one before.
@@ -81,7 +83,6 @@ function Commands({ initialIssues, initialField, isMenu, close }: { initialIssue
       .filter((issue) => valuesOf(issue).includes(value) !== isOn)
       .map((issue) => ({ issue, patch: patch(issue, value, isOn) }))
     change(changes, `${name} of ${nameOfIssues(changes.map(({ issue }) => issue))}`)
-    setIssues(issues.map((issue) => ({ ...issue, ...changes.find((one) => one.issue === issue)?.patch })))
   }
 
   if (field) {
@@ -151,8 +152,8 @@ function Commands({ initialIssues, initialField, isMenu, close }: { initialIssue
     }
     for (const issue of allIssues) {
       add(
-        { value: `open-issue:${issue.key}`, prefix: issue.key, label: issue.title, icon: <StatusGlyph status={issue.status} />, group: 'Issues', isHidden: true },
-        go(`/issues/${issue.key}`),
+        { value: `open-issue:${issue.id}`, prefix: issue.key, label: issue.title, icon: <StatusGlyph status={issue.status} />, group: 'Issues', isHidden: true },
+        go(`/issues/${newIssues.addressOf(issue)}`),
       )
     }
   }

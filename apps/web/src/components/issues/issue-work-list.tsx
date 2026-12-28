@@ -21,7 +21,7 @@ import { useShortcut } from '@/lib/shortcuts'
 import { type Store, createStore, useStore } from '@/lib/store'
 import type { Issue } from '@/lib/types'
 import type { IssueField } from './issue-fields'
-import { IssueList, IssueRowLayout, groupIssues } from './issue-list'
+import { IssueList, IssueRowLayout, groupIssues, useFoldedGroups } from './issue-list'
 import listStyles from './issue-list.module.css'
 import { type IssueSort, PRIORITY_LABEL, PriorityGlyph, StatusGlyph } from './issue-meta'
 import { UnassignedMark } from './issue-pickers'
@@ -148,7 +148,8 @@ export function IssueWorkList({
   const root = useRef<HTMLDivElement>(null)
   const [cursor] = useState(() => createStore<Cursor>({ active: null, byKeyboard: false, selected: NOTHING }))
   const groups = useMemo(() => groupIssues(issues, sort), [issues, sort])
-  const order = useMemo(() => groups.flat(), [groups])
+  const { folded, toggle: toggleGroup } = useFoldedGroups()
+  const order = useMemo(() => groups.filter(([{ statusId }]) => !folded.includes(statusId)).flat(), [groups, folded])
   const selection = useStore(cursor, (state) => state.selected)
   const selected = useMemo(() => order.filter(({ id }) => selection.has(id)), [order, selection])
   /** Where a range being selected began, and what was selected before. */
@@ -278,7 +279,9 @@ export function IssueWorkList({
     // follows once that has closed.
     const now = order.findIndex((issue) => issue.id === active)
     const hasMoved = next?.id !== active || (now !== at && order[now] !== old[at])
-    if (next && hasMoved && byKeyboard && !isElsewhere) focusRow(next.id)
+    // Whoever folds a group with a key stays on its head.
+    const isOnHead = focused?.closest('h2, h3')
+    if (next && hasMoved && byKeyboard && !isElsewhere && !isOnHead) focusRow(next.id)
     // The rest is new each time it is drawn, but only the order matters.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [order])
@@ -358,7 +361,7 @@ export function IssueWorkList({
         onClickCapture={onClick}
         onContextMenu={onContextMenu}
       >
-        <IssueList groups={groups} heading={heading} Row={WorkRow} onCreate={onCreate} />
+        <IssueList groups={groups} heading={heading} Row={WorkRow} folded={folded} onToggle={toggleGroup} onCreate={onCreate} />
         {isSelecting && <SelectionBar issues={selected} onClear={clearSelection} />}
       </div>
     </CursorContext>

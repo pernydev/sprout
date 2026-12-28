@@ -1,7 +1,8 @@
-import { PlusSignIcon } from '@hugeicons/core-free-icons'
-import type { CSSProperties, ComponentProps, ComponentType, ReactNode } from 'react'
+import { ArrowDown01Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import type { CSSProperties, ComponentProps, ComponentType, MouseEvent, ReactNode } from 'react'
 import { Icon } from '@/components/ui/lib/icons'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
+import { useFolded } from '@/hooks/use-folded'
 import { formatDeadline } from '@/lib/dates'
 import type { ListedIssue } from '@/lib/types'
 import styles from './issue-list.module.css'
@@ -113,23 +114,38 @@ function Group<T extends ListedIssue>({
   issues,
   heading: Heading,
   Row,
+  isFolded,
+  onToggle,
   onCreate,
 }: {
   /** At least one. They all have the same status. */
   issues: T[]
   heading: 'h2' | 'h3'
   Row: ComponentType<{ issue: T }>
+  isFolded: boolean
+  onToggle: () => void
   onCreate?: () => void
 }) {
   const { status, statusId, statusName: label } = issues[0]
+
+  function toggle(event: MouseEvent) {
+    const group = event.currentTarget.closest('section')
+    onToggle()
+    // Its head stays in view while its rows scroll by, and would go with them.
+    if (!isFolded) requestAnimationFrame(() => group?.scrollIntoView({ block: 'nearest' }))
+  }
+
   return (
-    <section className={styles.group} data-status={status} style={{ '--rows': issues.length } as CSSProperties} aria-labelledby={`group-${statusId}`}>
+    <section className={styles.group} data-status={status} style={{ '--rows': isFolded ? 0 : issues.length } as CSSProperties} aria-labelledby={`group-${statusId}`}>
       <div className={styles.groupHead}>
-        <StatusGlyph status={status} />
         <Heading id={`group-${statusId}`} className={styles.groupTitle}>
-          {label}
+          <button type="button" className={styles.groupToggle} aria-expanded={!isFolded} onClick={toggle}>
+            <Icon icon={ArrowDown01Icon} size={14} className={styles.groupChevron} />
+            <StatusGlyph status={status} />
+            {label}
+            <span className={styles.groupCount}>{issues.length}</span>
+          </button>
         </Heading>
-        <span className={styles.groupCount}>{issues.length}</span>
         {onCreate && (
           <Tooltip content={`New issue in ${label}`}>
             <button type="button" className={styles.groupAdd} aria-label={`New issue in ${label}`} onClick={onCreate}>
@@ -138,11 +154,13 @@ function Group<T extends ListedIssue>({
           </Tooltip>
         )}
       </div>
-      <ul className={styles.rows}>
-        {issues.map((issue) => (
-          <Row key={issue.id ?? issue.key} issue={issue} />
-        ))}
-      </ul>
+      {!isFolded && (
+        <ul className={styles.rows}>
+          {issues.map((issue) => (
+            <Row key={issue.id ?? issue.key} issue={issue} />
+          ))}
+        </ul>
+      )}
     </section>
   )
 }
@@ -153,14 +171,22 @@ export const groupIssues = <T extends ListedIssue>(issues: T[], sort: IssueSort)
     .map((statusId) => sortIssues(issues.filter((issue) => issue.statusId === statusId), sort))
     .sort(([a], [b]) => ISSUE_GROUP_ORDER.indexOf(a.status) - ISSUE_GROUP_ORDER.indexOf(b.status) || a.statusPosition - b.statusPosition)
 
+/** The statuses whose groups are folded. The same in every list. */
+export const useFoldedGroups = () => useFolded('sprout.issues.folded')
+
 /** Issues in status groups, to read. `IssueWorkList` is the one to work in. */
 export function IssueList<T extends ListedIssue>({
   groups,
   heading = 'h2',
   Row,
+  folded,
+  onToggle,
   onCreate,
 }: {
   groups: T[][]
+  /** The ids of statuses, from `useFoldedGroups`. */
+  folded: string[]
+  onToggle: (statusId: string) => void
   /** Level of the group headings, to suit the page around the list. */
   heading?: 'h2' | 'h3'
   /** Draws one issue. */
@@ -176,6 +202,8 @@ export function IssueList<T extends ListedIssue>({
           issues={group}
           heading={heading}
           Row={Row}
+          isFolded={folded.includes(group[0].statusId)}
+          onToggle={() => onToggle(group[0].statusId)}
           onCreate={onCreate && (() => onCreate(group[0].statusId))}
         />
       ))}

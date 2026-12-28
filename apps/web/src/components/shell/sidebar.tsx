@@ -18,13 +18,14 @@ import {
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useMemo, useRef, type ReactElement, type ReactNode } from 'react'
 import { byStatusAndName, isProjectOpen } from '@/components/projects/project-meta'
 import { TeamIcon } from '@/components/teams/team-icon'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import menuStyles from '@/components/ui/dropdown-menu/dropdown-menu.module.css'
 import { Icon } from '@/components/ui/lib/icons'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
+import { useFolded } from '@/hooks/use-folded'
 import { api, type Project, type Team } from '@/lib/api/client'
 import { sessionQuery, workspacesQuery } from '@/lib/api/queries'
 import { commands } from '@/components/commands/commands'
@@ -228,19 +229,8 @@ const projectsOf = (team: Team, projects: Project[]) => projects.filter((project
 /** A project is in the list once for each of its teams. Only the one under the team it was opened from is marked. */
 const openedFrom = createStore<string | undefined>(undefined)
 
-const FOLDED_KEY = 'sprout.sidebar.folded'
 /** Stands for the whole list of teams among the IDs of the teams that are folded. */
 const ALL_TEAMS = 'teams'
-
-function useFolded() {
-  const [folded, setFolded] = useState<string[]>(() => JSON.parse(window.localStorage.getItem(FOLDED_KEY) ?? '[]'))
-  function toggle(id: string) {
-    const next = folded.includes(id) ? folded.filter((one) => one !== id) : [...folded, id]
-    window.localStorage.setItem(FOLDED_KEY, JSON.stringify(next))
-    setFolded(next)
-  }
-  return { folded, toggle }
-}
 
 /** The teams you are in, each above its open projects. */
 function Teams({
@@ -385,7 +375,7 @@ export function Sidebar({
 }) {
   const unread = (useNotifications() ?? []).filter((item) => !item.read).length
   const showsPulls = (useRepositories()?.length ?? 0) > 0 || active === 'pull-requests'
-  const { folded, toggle } = useFolded()
+  const { folded, toggle } = useFolded('sprout.sidebar.folded')
   const allProjects = useProjects()
   const teams = useTeams() ?? []
   const projects = useMemo(() => (allProjects ?? []).filter(isProjectOpen).sort(byStatusAndName), [allProjects])

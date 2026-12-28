@@ -24,7 +24,7 @@ export function MemberRow({ member, children }: { member: Member; children?: Rea
           {member.name}
           {member.id === currentUserId && <span className="font-normal text-muted-foreground"> (you)</span>}
         </p>
-        <p className="truncate text-xs text-muted-foreground">
+        <p className="truncate text-xs text-muted-foreground select-text">
           {member.jobTitle ? `${member.jobTitle} · ` : ''}
           {member.email}
         </p>

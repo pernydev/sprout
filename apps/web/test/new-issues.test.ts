@@ -73,7 +73,7 @@ describe('sending a new issue', () => {
     api.fail(new Error('No.'))
     await settle()
     const { draft } = issues.refused('ada.team')
-    assert.deepEqual(draft, { ...written('a').draft, title: 'Better', statusId: 'done', description: 'More', project: null })
+    assert.deepEqual(draft, { ...written('a').draft, title: 'Better', statusId: 'done', description: 'More', project: null, deadline: '2026-01-01' })
   })
 
   test('several that are refused are shown one after the other, and only to whoever wrote them', async () => {

@@ -46,7 +46,7 @@
   .back:hover { background: var(--surface-muted); color: var(--foreground); }
 }
 .separator { flex: none; color: var(--border-strong); }
-.current { flex: none; color: var(--foreground); font-size: var(--text-base); font-weight: 550; font-variant-numeric: tabular-nums; }
+.current { flex: none; user-select: text; color: var(--foreground); font-size: var(--text-base); font-weight: 550; font-variant-numeric: tabular-nums; }
 .current[data-shrinks] { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menuButton[aria-expanded="true"] { background: var(--surface-muted); color: var(--foreground); }
 .headerActions { display: inline-flex; flex: none; align-items: center; gap: 8px; }
@@ -91,6 +91,7 @@
 .sideInner { position: sticky; top: 0; display: grid; gap: 28px; padding: 24px 20px 32px; }
 
 .title {
+  user-select: text;
   color: var(--foreground);
   font-family: var(--font-display);
   font-size: 1.5rem;

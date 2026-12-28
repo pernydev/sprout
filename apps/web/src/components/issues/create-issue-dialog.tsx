@@ -1,6 +1,6 @@
 import { Folder01Icon, Globe02Icon, Tag01Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { MentionMenu } from '@/components/markdown/mention-menu'
 import { TeamIcon } from '@/components/teams/team-icon'
 import { Avatar } from '@/components/ui/avatar/avatar'
@@ -10,8 +10,10 @@ import { Dialog, DialogContent } from '@/components/ui/dialog/dialog'
 import { Keycaps } from '@/components/ui/keys'
 import { Icon } from '@/components/ui/lib/icons'
 import { MenuCreateField, MultiMenu, NONE, PickMenu } from '@/components/ui/option-menu'
+import { Tooltip } from '@/components/ui/tooltip/tooltip'
 import { useAutoHeight } from '@/components/ui/use-auto-height'
 import { type Project, messageOf } from '@/lib/api/client'
+import { hasDraft } from '@/lib/has-draft'
 import { useViewer } from '@/lib/session'
 import { newIssueId, useCreateIssue, useCreateLabel, useLabels, useMembers, useProjects, useStatuses, useSyncStatus, useTeams, useUpdateListedIssue } from '@/lib/sync'
 import { showFailure, showNote } from '@/lib/toasts'
@@ -25,7 +27,7 @@ const NO_TEXT = { title: '', description: '' }
 /** What was typed but not created yet, by who typed it and the parent issue, if any. */
 const drafts = new Map<string, typeof NO_TEXT>()
 
-/** The "New issue" dialog. If the issue is refused later, `RefusedIssueDialog` brings back what was typed. */
+/** The "New issue" dialog. Opens the new issue at once, unless Shift is held. If the issue is refused later, `RefusedIssueDialog` brings back what was typed. */
 export function CreateIssueDialog({
   open,
   onOpenChange,
@@ -169,10 +171,13 @@ function CreateIssueForm({
     if (!refused) drafts.set(draftKey, next)
   }
 
-  async function submit(event?: FormEvent) {
-    event?.preventDefault()
+  // A sub-issue shows on the page of its parent.
+  const canOpen = !parent && !createMore
+
+  async function submit(staysHere: boolean) {
     if (!canSubmit || isSending.current) return
     isSending.current = true
+    const opens = canOpen && !staysHere && !hasDraft()
     const draft: NewDraft = {
       id,
       teamId,
@@ -181,30 +186,36 @@ function CreateIssueForm({
       statusId: status?.id,
       priority,
       assignee: assignee ? { id: assignee.id, name: assignee.name } : null,
+      // Not asked for here, but may have been set on its page before it was refused.
+      deadline: written?.deadline,
       project: chosenProject ? { id: chosenProject.id, name: chosenProject.name } : null,
       labels,
       parent: parent && { id: parent.id, key: parent.key, title: parent.title, status: parent.status },
     }
-    const refusal = await newIssues.send({ draft, viewer }, create)
+    const refusal = await newIssues.send({ draft, viewer }, (sent) => create(sent, opens))
     isSending.current = false
     if (refusal) return setError(refusal)
     if (!refused) drafts.delete(draftKey)
-    if (!createMore) return onDone()
+    if (!createMore) onDone()
+    if (opens) void navigate({ to: '/issues/$issueKey', params: { issueKey: id } })
+    if (!createMore) return
     setText(NO_TEXT)
     setId(newIssueId())
     setCreatedCount((count) => count + 1)
   }
 
   /** Nobody waits for this: by the time it is done, the dialog is closed or has the next issue in it. */
-  async function create(draft: NewDraft) {
+  async function create(draft: NewDraft, opens: boolean) {
     const issue = await createIssue.mutateAsync(draft)
-    showNote(`${issue.key} created.`, {
-      label: 'Open',
-      run: () => {
-        onDone()
-        void navigate({ to: '/issues/$issueKey', params: { issueKey: issue.key } })
-      },
-    })
+    if (!opens) {
+      showNote(`${issue.key} created.`, {
+        label: 'Open',
+        run: () => {
+          onDone()
+          void navigate({ to: '/issues/$issueKey', params: { issueKey: issue.key } })
+        },
+      })
+    }
     // The first attempt can have been saved without an answer. Then this one changed nothing.
     const patch = refused && changesTo(issue, draft)
     if (patch) {
@@ -216,14 +227,31 @@ function CreateIssueForm({
 
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-    if (event.metaKey || event.ctrlKey) void submit()
+    if (event.metaKey || event.ctrlKey) void submit(event.shiftKey)
     else if (event.target === titleField.current) descriptionField.current?.focus()
     else return
     event.preventDefault()
   }
 
+  const createButton = (
+    <Button
+      type="submit"
+      size="sm"
+      data-primary=""
+      className={styles.submit}
+      disabled={!canSubmit}
+      onClick={(event) => {
+        event.preventDefault()
+        void submit(event.shiftKey)
+      }}
+    >
+      Create issue
+      <Keycaps keys="mod+enter" />
+    </Button>
+  )
+
   return (
-    <form onSubmit={submit} onKeyDown={onKeyDown}>
+    <form onKeyDown={onKeyDown}>
       <input
         ref={titleField}
         className={styles.title}
@@ -358,10 +386,7 @@ function CreateIssueForm({
       )}
       <div className={styles.footer}>
         {!refused && <Checkbox label="Create more" checked={createMore} onCheckedChange={(checked) => setCreateMore(checked === true)} />}
-        <Button type="submit" size="sm" data-primary="" className={styles.submit} disabled={!canSubmit}>
-          Create issue
-          <Keycaps keys="mod+enter" />
-        </Button>
+        {canOpen ? <Tooltip content="Hold Shift to stay on this page">{createButton}</Tooltip> : createButton}
       </div>
     </form>
   )

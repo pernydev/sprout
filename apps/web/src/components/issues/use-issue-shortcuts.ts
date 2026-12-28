@@ -5,13 +5,16 @@ import { showNote } from '@/lib/toasts'
 import type { Issue } from '@/lib/types'
 import { nameOfIssues, useChangeIssues } from './change-issues'
 import type { IssueField } from './issue-fields'
+import { newIssues } from './new-issues'
 
-async function copy(text: string, what: string) {
-  if (await copyText(text)) showNote(`Copied ${what}.`)
+async function copy(issues: Issue[], textOf: (issue: Issue) => string, what: string) {
+  // Until then its key is a guess, and can turn out to be that of another issue.
+  if (issues.some(({ id }) => newIssues.isBeingCreated(id))) return showNote('This issue is still being saved. Try again in a moment.')
+  if (await copyText(issues.map(textOf).join('\n'))) showNote(`Copied ${what}.`)
 }
-export const copyIssueKeys = (issues: Issue[]) => copy(issues.map(({ key }) => key).join('\n'), nameOfIssues(issues))
+export const copyIssueKeys = (issues: Issue[]) => copy(issues, ({ key }) => key, nameOfIssues(issues))
 export const copyIssueLinks = (issues: Issue[]) =>
-  copy(issues.map(({ key }) => `${window.location.origin}/issues/${key}`).join('\n'), `the link to ${nameOfIssues(issues)}`)
+  copy(issues, ({ key }) => `${window.location.origin}/issues/${key}`, `the link to ${nameOfIssues(issues)}`)
 
 /**
  * The keys that change issues. `targets` are those they are for at that moment, and `anchorOf` is where on the page

@@ -208,7 +208,7 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
         assigneeId: draft.assignee?.id ?? null,
         projectId: draft.project ? real(draft.project.id) : null,
         parentId,
-        deadline: null,
+        deadline: draft.deadline ?? null,
         labelIds: (draft.labels ?? []).map((label) => real(label.id)),
         createdAt: at,
         updatedAt: at,

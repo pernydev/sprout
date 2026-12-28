@@ -118,4 +118,9 @@ body {
   font-family: var(--font-body);
   font-size: var(--text-sm);
   letter-spacing: var(--tracking-body);
+  -webkit-user-select: none;
+  user-select: none;
 }
+/* What people write or may want to copy. Everything else is there to be used, and only gets marked by accident. More of
+   it says so where it is styled: Markdown, code, logs, keys, titles and public pages. */
+:is(input, textarea, pre, code, [role="alert"]) { -webkit-user-select: text; user-select: text; }

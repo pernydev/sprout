@@ -189,7 +189,7 @@ export function OptionList({
             </div>
           )
         })}
-        {found.length === 0 && <p className={styles.empty}>{options.length === 0 || query ? empty : 'Type to search'}</p>}
+        {found.length === 0 && <p className={styles.empty}>{options.length === 0 ? empty : query ? 'Nothing matches' : 'Type to search'}</p>}
       </div>
       {footer && <div className={styles.footer}>{footer}</div>}
     </div>

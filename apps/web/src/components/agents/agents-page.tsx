@@ -101,7 +101,7 @@ function ClaudeCode({ account, isChecking, onCheck }: { account: ClaudeAccount; 
           {disconnect.data.output && (
             <>
               {' '}
-              It said: <span className="wrap-anywhere">{disconnect.data.output}</span>
+              It said: <span className="wrap-anywhere select-text">{disconnect.data.output}</span>
             </>
           )}
         </Notice>
