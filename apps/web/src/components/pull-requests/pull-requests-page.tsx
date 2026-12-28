@@ -1,25 +1,25 @@
 import {
-  AlertCircleIcon,
   Cancel01Icon,
   GitPullRequestIcon,
   InboxCheckIcon,
-  Menu01Icon,
-  PlusSignIcon,
   Search01Icon,
 } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import filterStyles from '@/components/issues/issue-filters.module.css'
-import pageStyles from '@/components/issues/issues-page.module.css'
+import { CreateButton } from '@/components/page/create-button'
+import { ListContent, ListPage, listState } from '@/components/page/list-page'
 import { Button } from '@/components/ui/button/button'
 import { ButtonLink } from '@/components/ui/button-link'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { FilterButton } from '@/components/ui/filter-button'
 import { Icon } from '@/components/ui/lib/icons'
 import { MultiMenu } from '@/components/ui/option-menu'
 import { SearchField } from '@/components/ui/search-field/search-field'
 import SegmentedControl from '@/components/ui/segmented-control/segmented-control'
+import { useSearchShortcut } from '@/hooks/use-search-shortcut'
 import { type PullView, hostAccountQuery, pullApi, pullRequestsQuery, shownRepositoriesQuery } from '@/lib/api/pull-requests'
 import { useSession } from '@/lib/session'
 import type { PullRequestState } from '@/lib/types'
@@ -37,7 +37,7 @@ const OPEN: PullRequestState[] = ['draft', 'open']
 const isAddress = (text: string) => /^https?:\/\/\S+$/.test(text.trim())
 
 /** Pull requests of every repository the workspace shows. */
-export function PullRequestsPage({ view, onView, onOpenNavigation }: { view: PullView | undefined; onView: (view: PullView) => void; onOpenNavigation: () => void }) {
+export function PullRequestsPage({ view, onView }: { view: PullView | undefined; onView: (view: PullView) => void }) {
   const navigate = useNavigate()
   const isOwner = useSession()?.role === 'owner'
   const repositories = useQuery(shownRepositoriesQuery)
@@ -47,25 +47,13 @@ export function PullRequestsPage({ view, onView, onOpenNavigation }: { view: Pul
   const [search, setSearch] = useState('')
   const [opening, setOpening] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchRef)
 
   // Two of the views only mean something with an account. Most people have one, so theirs is asked for without waiting to hear.
   const account = useQuery(hostAccountQuery)
   const hasAccount = account.data?.hasAccount ?? false
   const shownView = account.data?.hasAccount === false ? 'all' : (view ?? 'review')
   const pulls = useQuery(pullRequestsQuery(shownView, states.length ? states : PULL_STATES))
-
-  // "/" jumps to search, as on Issues.
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement | null
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
-      if (target?.closest('input, textarea, [contenteditable="true"], [role="menu"], [role="dialog"]')) return
-      event.preventDefault()
-      searchRef.current?.focus()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   // A pasted address opens its pull request, whatever the filters say.
   const address = isAddress(search) ? search.trim() : null
@@ -102,16 +90,10 @@ export function PullRequestsPage({ view, onView, onOpenNavigation }: { view: Pul
   let body: ReactNode
   if (problem && !(pulls.data && account.data)) {
     body = (
-      <EmptyState
-        className={pageStyles.state}
-        icon={<Icon icon={AlertCircleIcon} size={20} />}
+      <ErrorState
+        className={listState}
         title="Pull requests could not be loaded"
-        description="Check your connection, then try again."
-        action={
-          <Button size="sm" variant="secondary" onClick={() => void Promise.all([repositories.refetch(), account.refetch(), pulls.refetch()])}>
-            Try again
-          </Button>
-        }
+        onRetry={() => void Promise.all([repositories.refetch(), account.refetch(), pulls.refetch()])}
       />
     )
   } else if (repositories.isPending || account.isPending || pulls.isPending) {
@@ -119,7 +101,7 @@ export function PullRequestsPage({ view, onView, onOpenNavigation }: { view: Pul
   } else if (repositories.data?.length === 0) {
     body = (
       <EmptyState
-        className={pageStyles.state}
+        className={listState}
         icon={<Icon icon={GitPullRequestIcon} size={20} />}
         title="No repositories are shown yet"
         description={
@@ -133,7 +115,7 @@ export function PullRequestsPage({ view, onView, onOpenNavigation }: { view: Pul
   } else if (address && !foundId) {
     body = (
       <EmptyState
-        className={pageStyles.state}
+        className={listState}
         icon={<Icon icon={Search01Icon} size={20} />}
         title={byAddress.isPending ? 'Looking it up' : 'Not found'}
         description={byAddress.isPending ? 'One moment.' : 'No pull request here has this address. Its repository may not be shown in this workspace.'}
@@ -149,7 +131,7 @@ export function PullRequestsPage({ view, onView, onOpenNavigation }: { view: Pul
     const isReading = !isNarrowed && (repositories.data ?? []).some((repository) => !repository.syncedAt && !repository.error)
     body = (
       <EmptyState
-        className={pageStyles.state}
+        className={listState}
         icon={<Icon icon={isNarrowed ? Search01Icon : shownView === 'review' ? InboxCheckIcon : GitPullRequestIcon} size={20} />}
         title={isNarrowed ? 'No pull requests match' : isReading ? 'Reading pull requests' : shownView === 'review' ? 'Nothing to review' : 'No open pull requests'}
         description={
@@ -189,32 +171,11 @@ export function PullRequestsPage({ view, onView, onOpenNavigation }: { view: Pul
   }
 
   return (
-    <div className={pageStyles.page}>
-      <header className={pageStyles.header}>
-        <div className={pageStyles.titleRow}>
-          <Button variant="ghost" size="sm" iconOnly className={pageStyles.menuButton} aria-label="Open navigation" onClick={onOpenNavigation}>
-            <Icon icon={Menu01Icon} size={18} />
-          </Button>
-          <h1 className={pageStyles.title}>Pull requests</h1>
-          {pulls.isSuccess && (
-            <span className={pageStyles.titleCount} aria-live="polite">
-              {visible.length === all.length ? all.length : `${visible.length} of ${all.length}`}
-            </span>
-          )}
-        </div>
-        {hasAccount && (repositories.data?.length ?? 0) > 0 && (
-          <div className={pageStyles.actions}>
-            <Button size="sm" data-primary="" className={pageStyles.newWide} onClick={() => setOpening(true)}>
-              <Icon icon={PlusSignIcon} size={16} />
-              Open pull request
-            </Button>
-            <Button size="sm" iconOnly data-primary="" className={pageStyles.newCompact} aria-label="Open pull request" onClick={() => setOpening(true)}>
-              <Icon icon={PlusSignIcon} size={16} />
-            </Button>
-          </div>
-        )}
-      </header>
-
+    <ListPage
+      title="Pull requests"
+      count={pulls.isSuccess ? (visible.length === all.length ? all.length : `${visible.length} of ${all.length}`) : undefined}
+      actions={hasAccount && (repositories.data?.length ?? 0) > 0 && <CreateButton label="Open pull request" onClick={() => setOpening(true)} />}
+    >
       <div className={filterStyles.toolbar}>
         {hasAccount && (
           <SegmentedControl label="Show" fullWidth className={styles.views} options={VIEWS} value={shownView} onValueChange={(value) => onView(value as PullView)} />
@@ -255,15 +216,15 @@ export function PullRequestsPage({ view, onView, onOpenNavigation }: { view: Pul
         </div>
       </div>
 
-      <div className={pageStyles.content}>
+      <ListContent>
         {account.data?.hasAccount === false && (repositories.data?.length ?? 0) > 0 && (
           <p className={styles.connect}>
             <Link to="/account/connected-accounts">Connect your own account</Link> to see what is waiting for your review, and to comment, review and merge from here.
           </p>
         )}
         {body}
-      </div>
+      </ListContent>
       <OpenPullDialog open={opening} onOpenChange={setOpening} />
-    </div>
+    </ListPage>
   )
 }

@@ -1,4 +1,4 @@
-/* The app's sidebar: 32px rows, 10px radius, 13px labels, the soft accent pill for the current page. */
+/* The app's sidebar: 32px rows, 13px labels, the soft accent pill for the current page. */
 .sidebar {
   --sb-hover: var(--surface-muted);
   /* The app's global focus ring sits 2px outside the box, where the scrolling nav clips its sides. Inside the sidebar
@@ -25,7 +25,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -49,7 +49,7 @@
   min-width: 0;
   align-items: center;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: transparent;
   color: var(--text-secondary);
   font: inherit;

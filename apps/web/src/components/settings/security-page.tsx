@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { ErrorState } from '@/components/ui/error-state'
 import { Field } from '@/components/ui/field'
 import { SkeletonBlock } from '@/components/ui/skeleton-block'
-import type { CreatedApiToken } from '@/lib/api/client'
+import { type CreatedApiToken, messageOf } from '@/lib/api/client'
 import {
   connectedAppsQuery,
   sessionQuery,
@@ -21,7 +21,7 @@ import { ago, fullDate } from '@/lib/dates'
 import { useSession } from '@/lib/session'
 import { describeDevice } from '@/lib/user-agent'
 import { CopyField } from './copy-field'
-import { FormFooter, messageOf, wrongPassword } from './form-footer'
+import { FormFooter, wrongPassword } from './form-footer'
 import { SettingsButton } from './settings-button'
 import { Section, row } from './settings-layout'
 

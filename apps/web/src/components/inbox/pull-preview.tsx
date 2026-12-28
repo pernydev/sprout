@@ -1,10 +1,10 @@
-import { AlertCircleIcon, ArrowUpRight01Icon, Delete02Icon, Mail01Icon, Search01Icon } from '@hugeicons/core-free-icons'
+import { ArrowUpRight01Icon, Delete02Icon, Mail01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Markdown } from '@/components/markdown/markdown'
 import { reviewSummary } from '@/components/pull-requests/merge-box'
 import { CHECKS_LABEL, CheckGlyph, LineCount, PULL_STATE_LABEL, PullStateIcon } from '@/components/pull-requests/pull-meta'
-import { Button } from '@/components/ui/button/button'
+import { InlineError } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
 import { NotFoundError, type PullRequestNotification } from '@/lib/api/client'
 import { conversationQuery, pullRequestQuery } from '@/lib/api/pull-requests'
@@ -80,13 +80,7 @@ export function PullPreview({
               <p>This pull request is no longer shown in this workspace.</p>
             </div>
           ) : pull.isError ? (
-            <div className={styles.previewNote} role="alert">
-              <Icon icon={AlertCircleIcon} size={16} />
-              <p>The pull request could not be loaded.</p>
-              <Button size="sm" variant="secondary" onClick={() => void pull.refetch()}>
-                Try again
-              </Button>
-            </div>
+            <InlineError onRetry={() => void pull.refetch()}>The pull request could not be loaded.</InlineError>
           ) : (
             <section className={styles.issue} aria-label="Pull request">
               <h2 className={styles.issueTitle}>{pull.data?.title ?? title}</h2>

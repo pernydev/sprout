@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import { Icon } from '@/components/ui/lib/icons'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
+import { timeInWords } from '@/lib/api/client'
 import styles from './issue-preview.module.css'
 
 /** A quiet square icon button with a tooltip, for the preview's top bar. */
@@ -35,7 +36,7 @@ export function EventHeader({ actor, verb, time }: { actor: string; verb: string
       <Avatar name={actor} size="sm" className={styles.eventAvatar} />
       <p className={styles.eventText}>
         <span className={styles.eventActor}>{actor}</span> {verb}
-        <span className={styles.eventTime}> · {time === 'now' ? 'just now' : `${time} ago`}</span>
+        <span className={styles.eventTime}> · {timeInWords(time)}</span>
       </p>
     </div>
   )

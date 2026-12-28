@@ -16,7 +16,7 @@ import styles from './sub-issues.module.css'
 /** Finds an issue that can still become a sub-issue, and makes it one of `parent`. */
 function AttachDialog({ parent, onClose }: { parent: Issue; onClose: () => void }) {
   const all = useQuery(issuesQuery())
-  const attach = useUpdateListedIssue()
+  const attach = useUpdateListedIssue({ isSilent: true })
 
   let error: string | null = null
   if (all.isError) error = 'The issues could not be loaded. Try again.'

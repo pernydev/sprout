@@ -125,6 +125,7 @@ function WorkspaceSwitcher() {
   const name = session?.workspace.name ?? 'Workspace'
 
   const switchWorkspace = useMutation({
+    meta: { failure: 'That workspace could not be opened. Try again.' },
     mutationFn: api.switchWorkspace,
     onSuccess: (next) => {
       // The session first, so that whatever is on the screen moves to the new workspace. That also deletes
@@ -166,7 +167,7 @@ function WorkspaceSwitcher() {
       <MenuItem icon={<Icon icon={Settings02Icon} />} onSelect={() => void navigate({ to: '/settings' })}>
         Workspace settings
       </MenuItem>
-      <MenuItem icon={<Icon icon={UserAdd01Icon} />} onSelect={() => void navigate({ to: '/settings' })}>
+      <MenuItem icon={<Icon icon={UserAdd01Icon} />} onSelect={() => void navigate({ to: '/settings/invites' })}>
         Invite people
       </MenuItem>
     </SidebarMenu>

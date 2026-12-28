@@ -1,22 +1,26 @@
-import {
-  AlertCircleIcon,
-  ArrowLeft01Icon,
-  Folder01Icon,
-  Menu01Icon,
-  PlusSignIcon,
-  Search01Icon,
-} from '@hugeicons/core-free-icons'
+import { Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { CreateIssueDialog } from '@/components/issues/create-issue-dialog'
 import { EditableMarkdown } from '@/components/markdown/editable-markdown'
+import { CreateButton } from '@/components/page/create-button'
+import {
+  BackLink,
+  CrumbSeparator,
+  CurrentCrumb,
+  DetailHeader,
+  DetailLayout,
+  DetailPage,
+  detailState,
+  detailTitle,
+} from '@/components/page/detail-page'
 import { Button } from '@/components/ui/button/button'
 import { EditableText } from '@/components/ui/editable-text'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
-import { Tooltip } from '@/components/ui/tooltip/tooltip'
-import { ApiError, NotFoundError, type Project } from '@/lib/api/client'
+import { NotFoundError, type Project } from '@/lib/api/client'
 import { issuesQuery, projectQuery, useUpdateProject } from '@/lib/api/queries'
 import type { IssueStatus } from '@/lib/types'
 import { ProjectIssues } from './project-issues'
@@ -31,144 +35,99 @@ function LoadedProject({ project, onCreate }: { project: Project; onCreate: (sta
   const update = useUpdateProject(project.id)
   // Shares its cache entry with the issue list below, so this does not fetch twice.
   const issues = useQuery(issuesQuery(undefined, project.id)).data
-  const change = (changes: Parameters<typeof update.mutate>[0]) => update.mutate(changes)
 
   return (
-    <div className={styles.scroll}>
-      {update.isError && (
-        <p role="alert" className={styles.alert}>
-          <Icon icon={AlertCircleIcon} size={16} />
-          {update.error instanceof ApiError && update.error.status === 409
-            ? update.error.message
-            : 'That change could not be saved. Check your connection and try again.'}
-        </p>
-      )}
-      <div className={styles.layout}>
-        <section className={styles.head} aria-label="Project">
+    <DetailLayout
+      label="Project"
+      head={
+        <>
           <span className={styles.eyebrow}>
             <Icon icon={Folder01Icon} size={14} />
             Project
           </span>
           <EditableText
             value={project.name}
-            onCommit={(name) => change({ name })}
+            onCommit={(name) => update.mutate({ name })}
             label="Project name"
             required
             maxLength={60}
-            className={styles.title}
+            className={detailTitle}
           />
           <ProjectSummary project={project} />
           <EditableMarkdown value={project.description} onSave={(description) => update.mutateAsync({ description })} maxLength={20_000} />
-        </section>
-
-        <aside className={styles.side} aria-label="Project properties">
-          <div className={styles.sideInner}>
-            <ProjectProperties project={project} issues={issues} onChange={change} />
-          </div>
-        </aside>
-
-        <div className={styles.issuesArea}>
-          <ProjectIssues projectId={project.id} onCreate={onCreate} />
+        </>
+      }
+      side={
+        <div className={styles.side}>
+          <ProjectProperties project={project} issues={issues} onChange={(changes) => update.mutate(changes)} />
         </div>
-      </div>
-    </div>
+      }
+    >
+      <ProjectIssues projectId={project.id} onCreate={onCreate} />
+    </DetailLayout>
   )
 }
 
 /** A project's page: what it is, who leads it, how far along it is, and its issues. */
-export function ProjectPage({ projectId, onOpenNavigation }: { projectId: string; onOpenNavigation: () => void }) {
+export function ProjectPage({ projectId }: { projectId: string }) {
   const project = useQuery(projectQuery(projectId))
   const navigate = useNavigate()
   const [creating, setCreating] = useState<{ status?: IssueStatus } | null>(null)
   const create = (status?: IssueStatus) => setCreating({ status })
+  const missing = project.error instanceof NotFoundError
+  const name = missing ? 'Not found' : (project.data?.name ?? 'Project')
 
   let body
   if (project.isPending) {
     body = <LoadingProject />
-  } else if (project.isError) {
-    const missing = project.error instanceof NotFoundError
-    body = (
-      <EmptyState
-        className={styles.state}
-        icon={<Icon icon={missing ? Search01Icon : AlertCircleIcon} size={20} />}
-        title={missing ? 'Project not found' : 'This project could not be loaded'}
-        description={
-          missing ? 'It may have been removed, or the link may be wrong.' : 'Check your connection, then try again.'
-        }
-        action={
-          missing ? (
-            <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/projects' })}>
-              All projects
-            </Button>
-          ) : (
-            <Button size="sm" variant="secondary" onClick={() => void project.refetch()}>
-              Try again
-            </Button>
-          )
-        }
-      />
-    )
-  } else {
+  } else if (project.data && !missing) {
     // Keyed so a half-typed edit never carries over to another project.
     body = <LoadedProject key={project.data.id} project={project.data} onCreate={create} />
+  } else {
+    body = missing ? (
+      <EmptyState
+        className={detailState}
+        icon={<Icon icon={Search01Icon} size={20} />}
+        title="Project not found"
+        description="It may have been removed, or the link may be wrong."
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/projects' })}>
+            All projects
+          </Button>
+        }
+      />
+    ) : (
+      <ErrorState className={detailState} title="This project could not be loaded" onRetry={() => void project.refetch()} />
+    )
   }
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          className={styles.menuButton}
-          aria-label="Open navigation"
-          onClick={onOpenNavigation}
-        >
-          <Icon icon={Menu01Icon} size={18} />
-        </Button>
-        <nav aria-label="Breadcrumb" className={styles.crumbs}>
-          <Link to="/projects" className={styles.back}>
-            <Icon icon={ArrowLeft01Icon} size={16} />
-            <span>Projects</span>
-          </Link>
-          {!project.isPending && (
-            <>
-              <span className={styles.crumbSep} aria-hidden="true">
-                /
-              </span>
-              <span className={styles.crumbName} aria-current="page">
-                {project.data?.name ?? (project.error instanceof NotFoundError ? 'Not found' : 'Project')}
-              </span>
-            </>
-          )}
-        </nav>
-        {project.isSuccess && (
+    <DetailPage title={name} isWide>
+      <DetailHeader
+        crumbs={
+          <>
+            <BackLink to="/projects">Projects</BackLink>
+            {!project.isPending && (
+              <>
+                <CrumbSeparator />
+                <CurrentCrumb canShrink>{name}</CurrentCrumb>
+              </>
+            )}
+          </>
+        }
+      >
+        {project.data && !missing && (
           <>
             {project.data.publicSince && <PublicBadge />}
             <ShareProject project={project.data} />
-            <Button size="sm" data-primary="" className={styles.newWide} onClick={() => create()}>
-              <Icon icon={PlusSignIcon} size={16} />
-              New issue
-            </Button>
-            <Tooltip content="New issue">
-              <Button
-                size="sm"
-                iconOnly
-                data-primary=""
-                className={styles.newCompact}
-                aria-label="New issue"
-                onClick={() => create()}
-              >
-                <Icon icon={PlusSignIcon} size={16} />
-              </Button>
-            </Tooltip>
+            <CreateButton label="New issue" onClick={() => create()} />
           </>
         )}
-      </header>
+      </DetailHeader>
 
       {body}
 
-      {project.isSuccess && (
+      {project.data && !missing && (
         <CreateIssueDialog
           project={project.data}
           open={creating !== null}
@@ -176,6 +135,6 @@ export function ProjectPage({ projectId, onOpenNavigation }: { projectId: string
           onOpenChange={(open) => !open && setCreating(null)}
         />
       )}
-    </div>
+    </DetailPage>
   )
 }

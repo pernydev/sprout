@@ -1,13 +1,14 @@
-import { AlertCircleIcon, PencilEdit01Icon } from '@hugeicons/core-free-icons'
+import { PencilEdit01Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import activityStyles from '@/components/issues/issue-activity.module.css'
 import { Markdown } from '@/components/markdown/markdown'
 import { TextComposer } from '@/components/markdown/text-composer'
-import { messageOf } from '@/components/settings/form-footer'
-import { Button } from '@/components/ui/button/button'
+import { DetailFacts, DetailLayout, DetailSection, Placeholder, detailTitle } from '@/components/page/detail-page'
 import { EditableText } from '@/components/ui/editable-text'
+import { InlineError } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
+import { messageOf } from '@/lib/api/client'
 import { type PullRequest, conversationQuery } from '@/lib/api/pull-requests'
 import { ago } from '@/lib/dates'
 import { ActingProblem } from './acting-as'
@@ -27,9 +28,11 @@ export function Overview({ pull, actions, onMerge }: { pull: PullRequest; action
   const description = conversation.data?.description ?? ''
 
   return (
-    <div className={styles.scroll}>
-      <div className={styles.layout}>
-        <section className={styles.head} aria-label="Pull request">
+    <DetailLayout
+      label="Pull request"
+      side={<PullProperties pull={pull} actions={actions} />}
+      head={
+        <>
           {mayEdit ? (
             <EditableText
               value={pull.title}
@@ -37,18 +40,18 @@ export function Overview({ pull, actions, onMerge }: { pull: PullRequest; action
               label="Title"
               required
               maxLength={250}
-              className={styles.title}
+              className={detailTitle}
             />
           ) : (
-            <h1 className={`${styles.title} ${styles.fixedTitle}`}>{pull.title}</h1>
+            <h1 className={detailTitle}>{pull.title}</h1>
           )}
-          <p className={styles.facts}>
+          <DetailFacts>
             <PullStatePill state={pull.state} />
             <span>
               {pull.author?.name ?? 'Deleted account'} opened it {ago(pull.openedAt)}
             </span>
             <LineCount pull={pull} />
-          </p>
+          </DetailFacts>
           {isEditing ? (
             <TextComposer
               autoFocus
@@ -66,8 +69,8 @@ export function Overview({ pull, actions, onMerge }: { pull: PullRequest; action
             />
           ) : conversation.isPending ? (
             <div className={styles.loadingText} aria-hidden="true">
-              <span className={styles.placeholder} style={{ width: '92%' }} />
-              <span className={styles.placeholder} style={{ width: '78%' }} />
+              <Placeholder width="92%" />
+              <Placeholder width="78%" />
             </div>
           ) : (
             conversation.isSuccess && (
@@ -82,47 +85,30 @@ export function Overview({ pull, actions, onMerge }: { pull: PullRequest; action
               </div>
             )
           )}
-        </section>
-
-        <aside className={styles.side} aria-label="Pull request properties">
-          <div className={styles.sideInner}>
-            <PullProperties pull={pull} actions={actions} />
-          </div>
-        </aside>
-
-        <section className={styles.activity} aria-labelledby="pull-activity">
-          <div className={styles.activityHead}>
-            <h2 id="pull-activity" className={styles.sectionTitle}>
-              Conversation
-            </h2>
-          </div>
-          {conversation.isError ? (
-            <div className={styles.failed} role="alert">
-              <Icon icon={AlertCircleIcon} size={16} />
-              <span>{messageOf(conversation.error, conversation.error.message)}</span>
-              <Button size="sm" variant="secondary" onClick={() => void conversation.refetch()}>
-                Try again
-              </Button>
-            </div>
-          ) : conversation.isSuccess ? (
-            <Timeline conversation={conversation.data} pull={pull} actions={actions} />
-          ) : (
-            <p className={activityStyles.muted}>Loading…</p>
+        </>
+      }
+    >
+      <DetailSection id="pull-activity" title="Conversation">
+        {conversation.isError ? (
+          <InlineError onRetry={() => void conversation.refetch()}>{messageOf(conversation.error, conversation.error.message)}</InlineError>
+        ) : conversation.isSuccess ? (
+          <Timeline conversation={conversation.data} pull={pull} actions={actions} />
+        ) : (
+          <p className={activityStyles.muted}>Loading…</p>
+        )}
+        <div className={styles.end}>
+          <MergeBox pull={pull} actions={actions} onMerge={onMerge} />
+          <ActingProblem pull={pull} actions={actions} />
+          {actions.can('comment') && (
+            <TextComposer
+              label="Leave a comment"
+              submitLabel="Comment"
+              base={pull.url}
+              onSubmit={(body) => actions.run({ kind: 'comment', body })}
+            />
           )}
-          <div className={styles.end}>
-            <MergeBox pull={pull} actions={actions} onMerge={onMerge} />
-            <ActingProblem pull={pull} actions={actions} />
-            {actions.can('comment') && (
-              <TextComposer
-                label="Leave a comment"
-                submitLabel="Comment"
-                base={pull.url}
-                onSubmit={(body) => actions.run({ kind: 'comment', body })}
-              />
-            )}
-          </div>
-        </section>
-      </div>
-    </div>
+        </div>
+      </DetailSection>
+    </DetailLayout>
   )
 }

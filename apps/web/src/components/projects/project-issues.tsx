@@ -1,10 +1,12 @@
-import { AlertCircleIcon, PlusSignIcon, Search01Icon, Task01Icon } from '@hugeicons/core-free-icons'
+import { PlusSignIcon, Search01Icon, Task01Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { IssueToolbar, useIssueFilters } from '@/components/issues/issue-filters'
 import { IssueList, IssueListLoading } from '@/components/issues/issue-list'
+import { DetailSection } from '@/components/page/detail-page'
 import { Button } from '@/components/ui/button/button'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
 import { issuesQuery } from '@/lib/api/queries'
 import type { IssueStatus } from '@/lib/types'
@@ -20,19 +22,7 @@ export function ProjectIssues({ projectId, onCreate }: { projectId: string; onCr
   if (issues.isPending) {
     body = <IssueListLoading groups={[4]} />
   } else if (issues.isError) {
-    body = (
-      <EmptyState
-        className={styles.sectionState}
-        icon={<Icon icon={AlertCircleIcon} size={20} />}
-        title="Issues could not be loaded"
-        description="Check your connection, then try again."
-        action={
-          <Button size="sm" variant="secondary" onClick={() => void issues.refetch()}>
-            Try again
-          </Button>
-        }
-      />
-    )
+    body = <ErrorState className={styles.sectionState} title="Issues could not be loaded" onRetry={() => void issues.refetch()} />
   } else if (all.length === 0) {
     body = (
       <EmptyState
@@ -67,27 +57,13 @@ export function ProjectIssues({ projectId, onCreate }: { projectId: string; onCr
   }
 
   return (
-    <section className={styles.issues} aria-labelledby="project-issues">
-      <div className={styles.issuesHead}>
-        <h2 id="project-issues" className={styles.sectionTitle}>
-          Issues
-        </h2>
-        {issues.isSuccess && (
-          <span className={styles.sectionCount} aria-live="polite">
-            {filters.narrowed ? `${filters.visible.length} of ${all.length}` : all.length}
-          </span>
+    <DetailSection id="project-issues" title="Issues" note={issues.isSuccess && (filters.narrowed ? `${filters.visible.length} of ${all.length}` : all.length)}>
+      <div className={styles.issues}>
+        {issues.isSuccess && all.length > 0 && (
+          <IssueToolbar issues={all} state={filters} searchLabel="Search this project's issues" usedLabelsOnly className={styles.toolbar} />
         )}
+        {body}
       </div>
-      {issues.isSuccess && all.length > 0 && (
-        <IssueToolbar
-          issues={all}
-          state={filters}
-          searchLabel="Search this project's issues"
-          usedLabelsOnly
-          className={styles.toolbar}
-        />
-      )}
-      {body}
-    </section>
+    </DetailSection>
   )
 }

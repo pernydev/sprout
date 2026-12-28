@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button/button'
 import { Icon } from '@/components/ui/lib/icons'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
 import { useAutoHeight } from '@/components/ui/use-auto-height'
-import { ApiError, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES } from '@/lib/api/client'
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES } from '@/lib/api/client'
 import { AttachmentChip } from './attachments'
 import attachmentStyles from './attachments.module.css'
 import styles from './comment-composer.module.css'
@@ -34,16 +34,12 @@ export function CommentComposer({
   const [body, setBody] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [isSending, setIsSending] = useState(false)
-  const [failure, setFailure] = useState<string | null>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const trimmed = body.trim()
   const isEmpty = trimmed === '' && files.length === 0
   const isTooMuch = files.length > MAX_ATTACHMENTS || files.some((file) => file.size > MAX_ATTACHMENT_BYTES)
   const canSend = !isEmpty && !isSending && !isTooMuch
-  const problem = isTooMuch
-    ? `A comment can have up to ${MAX_ATTACHMENTS} files of at most ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB each.`
-    : failure
 
   useAutoHeight(textarea, body)
 
@@ -58,15 +54,14 @@ export function CommentComposer({
     event?.preventDefault()
     if (!canSend) return
     setIsSending(true)
-    setFailure(null)
-    try {
-      await onSubmit(trimmed, files)
-      setBody('')
-      setFiles([])
-    } catch (error) {
-      setFailure(error instanceof ApiError ? error.message : 'This could not be sent. Check your connection and try again.')
-    }
+    const sent = await onSubmit(trimmed, files).then(
+      () => true,
+      () => false,
+    )
     setIsSending(false)
+    if (!sent) return
+    setBody('')
+    setFiles([])
   }
 
   function onKeyDown(event: KeyboardEvent) {
@@ -101,9 +96,9 @@ export function CommentComposer({
           ))}
         </ul>
       )}
-      {problem && (
+      {isTooMuch && (
         <p role="alert" className={styles.problem}>
-          {problem}
+          A comment can have up to {MAX_ATTACHMENTS} files of at most {MAX_ATTACHMENT_BYTES / 1024 / 1024} MB each.
         </p>
       )}
       <textarea

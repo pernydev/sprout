@@ -14,7 +14,7 @@
   --color-border: var(--border);
   --color-ring: var(--link-accent);
   --radius-md: 0.5rem;
-  --radius-lg: 0.625rem;
+  --radius-lg: var(--radius);
 }
 
 :root {
@@ -22,6 +22,12 @@
   --font-body: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   background: var(--background);
+
+  /* Every corner that is not round, in place of Arc's softer ones. */
+  --radius: 10px;
+  --radius-control: var(--radius);
+  --radius-panel: var(--radius);
+  --radius-surface: var(--radius);
 
   /* The widest a page's contents get, gutters included; past that they sit centred in the panel. Each page turns its
      width into a --page-inset that it adds to its gutters, so scroll areas (and their scrollbars) and the rules under
@@ -44,13 +50,12 @@
 /* The page's primary action ("New project", its phone "+", the empty state's button, the dialog's "Create project"): a
    member of the navy selection family (sidebar row, view toggle, filter chip), one step more prominent: a deeper accent
    tint than those pills, a hairline accent border and a lighter blue label. All derived from the accent and the surface,
-   so the family stays in step. 10px corners, like the search field, filter highlight and sidebar rows. Dark-mode label
-   contrast: ~6.9:1 at rest, ~6.2:1 on hover. */
+   so the family stays in step. Dark-mode label contrast: ~6.9:1 at rest, ~6.2:1 on hover. */
 :root[data-theme="dark"] [data-primary] {
   --primary-fill: color-mix(in oklab, var(--accent) 32%, var(--surface));
   --primary-edge: color-mix(in oklab, var(--link-accent) 42%, var(--surface));
   border-color: var(--primary-edge);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--primary-fill);
   color: color-mix(in oklab, var(--link-accent) 70%, var(--foreground));
 }

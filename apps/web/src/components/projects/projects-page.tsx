@@ -1,9 +1,7 @@
 import {
-  AlertCircleIcon,
   Folder01Icon,
   GridViewIcon,
   LeftToRightListBulletIcon,
-  Menu01Icon,
   PlusSignIcon,
   Search01Icon,
   UserIcon,
@@ -12,11 +10,14 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { CreateButton } from '@/components/page/create-button'
+import { ListContent, ListPage, listState } from '@/components/page/list-page'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import { Badge } from '@/components/ui/badge/badge'
 import { Button } from '@/components/ui/button/button'
 import { Card } from '@/components/ui/card/card'
 import { EmptyState } from '@/components/ui/empty-state/empty-state'
+import { ErrorState } from '@/components/ui/error-state'
 import { Icon } from '@/components/ui/lib/icons'
 import { Progress } from '@/components/ui/progress/progress'
 import { rowMotion } from '@/components/ui/row-motion'
@@ -24,7 +25,7 @@ import { SearchField } from '@/components/ui/search-field/search-field'
 import SegmentedControl from '@/components/ui/segmented-control/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group/toggle-group'
-import { Tooltip } from '@/components/ui/tooltip/tooltip'
+import { useSearchShortcut } from '@/hooks/use-search-shortcut'
 import type { Project, ProjectStatus, Team } from '@/lib/api/client'
 import { projectsQuery, teamProjectsQuery } from '@/lib/api/queries'
 import { plainText } from '@/lib/plain-text'
@@ -191,7 +192,7 @@ function LoadingList() {
 }
 
 /** Every project in the workspace, or in one team, as cards or a list. */
-export function ProjectsPage({ onOpenNavigation, team }: { onOpenNavigation?: () => void; team?: Team }) {
+export function ProjectsPage({ team }: { team?: Team }) {
   const projects = useQuery(team ? teamProjectsQuery(team.id) : projectsQuery)
   const [creating, setCreating] = useState(false)
   const [query, setQuery] = useState('')
@@ -200,23 +201,11 @@ export function ProjectsPage({ onOpenNavigation, team }: { onOpenNavigation?: ()
     typeof window !== 'undefined' && window.localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid',
   )
   const searchRef = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchRef)
 
   useEffect(() => {
     window.localStorage.setItem(VIEW_KEY, view)
   }, [view])
-
-  // "/" jumps to search, as on Issues.
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      const target = event.target as HTMLElement | null
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
-      if (target?.closest('input, textarea, [contenteditable="true"]')) return
-      event.preventDefault()
-      searchRef.current?.focus()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   const sorted = useMemo(
     () =>
@@ -243,27 +232,6 @@ export function ProjectsPage({ onOpenNavigation, team }: { onOpenNavigation?: ()
         project.lead?.name.toLowerCase().includes(needle)),
   )
 
-  const newProject = (
-    <>
-      <Button size="sm" data-primary="" className={styles.newWide} onClick={() => setCreating(true)}>
-        <Icon icon={PlusSignIcon} size={16} />
-        New project
-      </Button>
-      <Tooltip content="New project">
-        <Button
-          size="sm"
-          iconOnly
-          data-primary=""
-          className={styles.newCompact}
-          aria-label="New project"
-          onClick={() => setCreating(true)}
-        >
-          <Icon icon={PlusSignIcon} size={16} />
-        </Button>
-      </Tooltip>
-    </>
-  )
-
   // Rendered twice: in the toolbar on wider panels, and in the header on phones so the filters get the full row.
   const viewToggle = (className: string) => (
     <ToggleGroup
@@ -286,23 +254,11 @@ export function ProjectsPage({ onOpenNavigation, team }: { onOpenNavigation?: ()
   if (projects.isPending) {
     body = view === 'grid' ? <LoadingGrid /> : <LoadingList />
   } else if (projects.isError) {
-    body = (
-      <EmptyState
-        className={styles.state}
-        icon={<Icon icon={AlertCircleIcon} size={20} />}
-        title="Projects could not be loaded"
-        description="Check your connection, then try again."
-        action={
-          <Button size="sm" variant="secondary" onClick={() => void projects.refetch()}>
-            Try again
-          </Button>
-        }
-      />
-    )
+    body = <ErrorState className={listState} title="Projects could not be loaded" onRetry={() => void projects.refetch()} />
   } else if (sorted.length === 0) {
     body = (
       <EmptyState
-        className={styles.state}
+        className={listState}
         icon={<Icon icon={Folder01Icon} size={20} />}
         title={team ? `${team.name} has no projects yet` : 'No projects yet'}
         description={team ? 'Projects created here belong to this team. A project also appears here when it contains an issue from this team.' : 'A project groups issues from any team around one goal, and shows how far along it is.'}
@@ -317,7 +273,7 @@ export function ProjectsPage({ onOpenNavigation, team }: { onOpenNavigation?: ()
   } else if (visible.length === 0) {
     body = (
       <EmptyState
-        className={styles.state}
+        className={listState}
         icon={<Icon icon={Search01Icon} size={20} />}
         title={needle ? 'No matching projects' : 'Nothing here yet'}
         description={
@@ -374,30 +330,17 @@ export function ProjectsPage({ onOpenNavigation, team }: { onOpenNavigation?: ()
   }
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <div className={styles.titleRow}>
-          {onOpenNavigation && (
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              className={styles.menuButton}
-              aria-label="Open navigation"
-              onClick={onOpenNavigation}
-            >
-              <Icon icon={Menu01Icon} size={18} />
-            </Button>
-          )}
-          <h1 className={styles.title}>Projects</h1>
-          {projects.isSuccess && <span className={styles.titleCount}>{sorted.length}</span>}
-        </div>
-        <div className={styles.actions}>
+    <ListPage
+      title="Projects"
+      team={team}
+      count={projects.isSuccess ? (visible.length === sorted.length ? sorted.length : `${visible.length} of ${sorted.length}`) : undefined}
+      actions={
+        <>
           {viewToggle(styles.viewToggleCompact)}
-          {newProject}
-        </div>
-      </header>
-
+          <CreateButton label="New project" onClick={() => setCreating(true)} />
+        </>
+      }
+    >
       <div className={styles.toolbar}>
         <div className={styles.search}>
           <SearchField
@@ -424,9 +367,11 @@ export function ProjectsPage({ onOpenNavigation, team }: { onOpenNavigation?: ()
         </div>
       </div>
 
-      <div key={view + filter} className={styles.content}>{body}</div>
+      <ListContent key={view + filter} className={styles.content}>
+        {body}
+      </ListContent>
 
       <CreateProjectDialog initialTeamId={team?.id} open={creating} onOpenChange={setCreating} />
-    </div>
+    </ListPage>
   )
 }

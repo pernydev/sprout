@@ -1,21 +1,21 @@
 import { Cancel01Icon, Copy01Icon, GitBranchIcon, PlusSignIcon, RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useEffect, useState, type ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { PullAgent } from '@/components/agents/pull-agent'
 import { AgentReviewer, AskAgent } from '@/components/agents/pull-review'
 import { StatusGlyph } from '@/components/issues/issue-meta'
 import issueStyles from '@/components/issues/issue-properties.module.css'
-import { messageOf } from '@/components/settings/form-footer'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import { Icon } from '@/components/ui/lib/icons'
 import { MultiMenu } from '@/components/ui/option-menu'
 import { PropertySection } from '@/components/ui/property'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
+import { useCopy } from '@/hooks/use-copy'
 import { pullReviewsQuery } from '@/lib/api/agents'
+import { messageOf } from '@/lib/api/client'
 import { type PullRequest, checksQuery, choicesQuery, useLinkIssue } from '@/lib/api/pull-requests'
 import { issuesQuery } from '@/lib/api/queries'
-import { copyText } from '@/lib/copy-text'
 import { useViewer } from '@/lib/session'
 import { PickDialog } from './pick-dialog'
 import { CHECKS_LABEL, CheckGlyph } from './pull-meta'
@@ -192,12 +192,7 @@ function Labels({ pull, actions }: { pull: PullRequest; actions: PullActions }) 
 }
 
 function Branches({ pull }: { pull: PullRequest }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timeout = setTimeout(() => setCopied(false), 1500)
-    return () => clearTimeout(timeout)
-  }, [copied])
+  const { copied, copy } = useCopy()
   return (
     <PropertySection id="pull-branches" title="Branches">
       <ul className={styles.list}>
@@ -211,7 +206,7 @@ function Branches({ pull }: { pull: PullRequest }) {
               type="button"
               className={styles.small}
               aria-label="Copy branch name"
-              onClick={() => void copyText(pull.sourceBranch).then(setCopied)}
+              onClick={() => void copy(pull.sourceBranch)}
             >
               <Icon icon={copied ? Tick02Icon : Copy01Icon} size={14} />
             </button>
@@ -232,6 +227,7 @@ function Issues({ pull }: { pull: PullRequest }) {
   const [isPicking, setIsPicking] = useState(false)
   const issues = useQuery({ ...issuesQuery(), enabled: isPicking })
   const link = useLinkIssue(pull.id)
+  const unlink = useLinkIssue(pull.id, 'The issue could not be unlinked. Try again.')
   return (
     <PropertySection id="pull-issues" title="Issues">
       <ul className={styles.list}>
@@ -247,8 +243,8 @@ function Issues({ pull }: { pull: PullRequest }) {
               className={styles.small}
               aria-label={`Unlink ${issue.key}`}
               title="Unlink"
-              disabled={link.isPending}
-              onClick={() => link.mutate({ key: issue.key, linked: false })}
+              disabled={unlink.isPending}
+              onClick={() => unlink.mutate({ key: issue.key, linked: false })}
             >
               <Icon icon={Cancel01Icon} size={14} />
             </button>

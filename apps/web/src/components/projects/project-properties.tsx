@@ -11,6 +11,7 @@ import { Property, PropertyList, PropertySection } from '@/components/ui/propert
 import propertyStyles from '@/components/ui/property.module.css'
 import type { Project, ProjectOverview, ProjectStatus } from '@/lib/api/client'
 import { membersQuery, teamsQuery, type useUpdateProject } from '@/lib/api/queries'
+import { fullDate } from '@/lib/dates'
 import type { Issue } from '@/lib/types'
 import { STATUS, STATUS_ORDER, isProjectOverdue, percentOf } from './project-meta'
 import { ProgressBar } from './project-progress'
@@ -65,11 +66,7 @@ export function ProjectProperties({
     project.lead && !members.some((member) => member.id === project.lead?.id) ? [project.lead, ...members] : members
   const teamIds = project.teams.map((team) => team.id)
   const overdue = isProjectOverdue(project)
-  const created = new Date(project.createdAt).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
+  const created = fullDate(project.createdAt)
 
   return (
     <>

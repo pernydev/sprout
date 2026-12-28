@@ -18,7 +18,7 @@ import styles from './sub-issues.module.css'
 export function ParentProperty({ issue }: { issue: Issue }) {
   const { parent } = issue
   const [choosing, setChoosing] = useState(false)
-  const update = useUpdateIssue(issue.key)
+  const update = useUpdateIssue(issue.key, { isSilent: true })
   const all = useQuery({ ...issuesQuery(), enabled: choosing })
 
   function close() {

@@ -174,6 +174,7 @@ export function useDisconnectClaude() {
 export function useJoinTeam() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { failure: 'You could not be added to that team. Try again.' },
     mutationFn: api.joinTeam,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: teamsQuery.queryKey }),
   })
@@ -216,6 +217,7 @@ export function useUpdateProject(id: string) {
   const queryClient = useQueryClient()
   const detailKey = projectQuery(id).queryKey
   return useMutation({
+    meta: { failure: 'The project could not be saved. Try again.' },
     mutationFn: (changes: Partial<ProjectInput>) => api.updateProject(id, changes),
     // Show the change straight away, and put the old value back if saving fails.
     onMutate: async (changes) => {
@@ -471,10 +473,12 @@ export function useCreateIssue() {
   })
 }
 
-export function useUpdateIssue(key: string) {
+/** `isSilent` is for where the caller shows failures itself. */
+export function useUpdateIssue(key: string, { isSilent = false } = {}) {
   const queryClient = useQueryClient()
   const detailKey = issueQuery(key).queryKey
   return useMutation({
+    meta: { failure: isSilent ? undefined : `${key} could not be saved. Try again.` },
     mutationFn: (patch: IssuePatch) => api.updateIssue(key, patch),
     // Apply the change to the open issue immediately so edits feel instant.
     onMutate: async ({ confirmPublic: _confirmPublic, ...patch }) => {
@@ -501,12 +505,14 @@ export function useUpdateIssue(key: string) {
 
 /**
  * Changes an issue from a list, where many issues are on screen at once. The change shows
- * in every loaded list straight away, and is undone if saving fails.
+ * in every loaded list straight away, and is undone if saving fails. `isSilent` is for where the caller shows
+ * failures itself.
  */
-export function useUpdateListedIssue() {
+export function useUpdateListedIssue({ isSilent = false } = {}) {
   const queryClient = useQueryClient()
   const lists = { queryKey: ['issues', 'list'] }
   return useMutation({
+    meta: { failure: isSilent ? undefined : 'The issue could not be saved, so it is back as it was. Try again.' },
     mutationFn: ({ key, patch }: { key: string; patch: IssuePatch }) => api.updateIssue(key, patch),
     onMutate: async ({ key, patch }) => {
       await queryClient.cancelQueries(lists)
@@ -547,6 +553,7 @@ export function useDeleteIssue(key: string) {
 export function useAddComment(key: string) {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { failure: 'Your comment could not be sent. Try again.' },
     mutationFn: (comment: CommentBody) => api.addComment(key, comment),
     onSuccess: (issue) => {
       queryClient.setQueryData(issueQuery(key).queryKey, issue)
@@ -570,6 +577,7 @@ function useNotificationsMutation<TInput>(
   const queryClient = useQueryClient()
   const key = notificationsQuery.queryKey
   return useMutation({
+    meta: { failure: 'Your inbox could not be changed, so it is back as it was. Try again.' },
     mutationFn,
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: key })
