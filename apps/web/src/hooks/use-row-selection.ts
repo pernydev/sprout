@@ -74,7 +74,11 @@ export function useRowSelection(ids: string[]) {
   useShortcut('previous', () => move(-1))
   useShortcut('selectNext', () => move(1, true))
   useShortcut('selectPrevious', () => move(-1, true))
-  useShortcut('selectAll', () => ids.length > 0 && setChosen(ids))
+  useShortcut('selectAll', () => {
+    if (ids.length === 0) return false
+    setChosen(ids)
+    range.current = null
+  })
   useShortcut('select', () => active !== null && toggle(active.id))
   useShortcut('back', () => {
     if (selected.length > 0) return clear()
