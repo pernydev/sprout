@@ -15,10 +15,14 @@ export function startTrail(next: Trail) {
   trail = next
 }
 
-/** Where an issue is in the list it was opened from. Null if it was reached in another way. */
-export function followTrail(id: string) {
-  const at = trail?.ids.indexOf(id) ?? -1
-  if (!trail || at === -1) return null
+/**
+ * Where an issue is in the list it was opened from. Null if it was reached in another way: what a list leads to comes
+ * right after it in the browser's history, and stepping through the list stays there. `index` is where the issue is.
+ */
+export function followTrail(id: string, index: number) {
+  if (trail?.index !== index - 1) return null
+  const at = trail.ids.indexOf(id)
+  if (at === -1) return null
   trail.last = id
   const { ids, button } = trail
   return { position: at + 1, total: ids.length, previous: ids[at - 1], next: ids[at + 1], button }

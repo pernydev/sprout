@@ -164,7 +164,7 @@ export function IssuePage({ address, id = address }: Pick<Opened, 'address' | 'i
   const isPublic = useIsPublic()
   const opened = deleting ? undefined : current
 
-  const trail = followTrail(id)
+  const trail = followTrail(id, router.history.location.state.__TSR_index)
   const previous = useIssue(trail?.previous ?? '')
   const next = useIssue(trail?.next ?? '')
 
