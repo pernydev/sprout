@@ -1,6 +1,6 @@
 import { Editor, type JSONContent, isNodeEmpty } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
-import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
+import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { EditorContent } from '@tiptap/react'
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import type { Member } from '@/lib/api/client'
@@ -112,21 +112,12 @@ export default function RichTextEditor(props: RichTextProps) {
     if (others.length > 0) onOtherFiles!(others)
     const shown = files.filter((file) => !others.includes(file))
     if (shown.length === 0) return true
-    // Where they go moves along with what is typed until they have been measured.
-    let position = at
-    const follow = ({ transaction }: { transaction: Transaction }) => {
-      if (position !== undefined) position = transaction.mapping.map(position)
-    }
-    to.on('transaction', follow)
-    async function run() {
-      const started = await Promise.all(shown.map((file) => startUpload(issueId!, file, { isOpen: () => !to.isDestroyed, track: (done) => track(to, done) })))
-      to.off('transaction', follow)
-      const found = started.flatMap((upload, index) => (upload ? [{ ...upload, alt: shown[index].name }] : []))
-      if (found.length > 0 && !to.isDestroyed) insertFiles(to, found, position)
-      const arrived = await Promise.all(found.map(({ done }) => done))
-      return found.length === shown.length && arrived.every(Boolean)
-    }
-    track(to, run())
+    const started = shown.flatMap((file) => {
+      const upload = startUpload(issueId, file, { isOpen: () => !to.isDestroyed, track: (done) => track(to, done) })
+      return upload ? [{ ...upload, alt: file.name }] : []
+    })
+    for (const { done } of started) track(to, done)
+    if (started.length > 0) insertFiles(to, started, at)
     return true
   }
 

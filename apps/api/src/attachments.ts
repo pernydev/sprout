@@ -120,12 +120,12 @@ export async function startUpload(workspaceId: string, issueId: string, file: { 
   return upload.id
 }
 
-/** Hands uploaded files over to a comment on the issue. Each can only be used once. */
+/** Hands uploaded files over to a comment on the issue. Each can only be used once, and not if a text shows it. */
 export async function claimUploads(tx: Transaction, issueId: string, ids: string[]): Promise<Attachment[]> {
   if (ids.length === 0) return []
   const claimed = await tx
     .delete(uploads)
-    .where(and(eq(uploads.issueId, issueId), inArray(uploads.id, ids)))
+    .where(and(eq(uploads.issueId, issueId), inArray(uploads.id, ids), eq(uploads.isKept, false)))
     .returning({ id: uploads.id, name: uploads.name, size: uploads.size })
   return ids.map((id) => {
     const file = claimed.find((candidate) => candidate.id === id)

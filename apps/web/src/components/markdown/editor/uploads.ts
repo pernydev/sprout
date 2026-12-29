@@ -10,7 +10,7 @@ import { type MediaFile, fileAddress, localFiles } from '../addresses'
 export interface Upload {
   name: string
   preview: string
-  /** Null if browsers cannot show it. */
+  /** Null if browsers cannot show it, or until it has been measured. */
   media: MediaFile | null
   /** Null until it is there. */
   address: string | null
@@ -59,10 +59,12 @@ interface OnRetry {
 async function send(src: string, issueId: string, file: File, onRetry: OnRetry): Promise<boolean> {
   uploading.add(src)
   try {
+    const { preview } = uploads.get().get(src)!
+    const media = await measure(file, preview)
+    update(src, { media })
     const { name, size } = file
     const { id, uploadUrl } = await request<{ id: string; uploadUrl: string }>('POST', `/issues/${issueId}/attachments`, { name, size })
     await uploadFile(uploadUrl, file)
-    const { media, preview } = uploads.get().get(src)!
     if (media) localFiles.set(fileAddress(issueId, id, null), preview)
     update(src, { address: fileAddress(issueId, id, media) })
     return true
@@ -83,15 +85,13 @@ async function send(src: string, issueId: string, file: File, onRetry: OnRetry):
 }
 
 /** Starts to upload a file. Answers with the address to show it under and whether it gets there, or with null if it is too large. */
-export async function startUpload(issueId: string, file: File, onRetry: OnRetry) {
+export function startUpload(issueId: string, file: File, onRetry: OnRetry) {
   if (file.size > MAX_ATTACHMENT_BYTES) {
     showFailure(`${file.name} is too large. A file can have up to ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB.`)
     return null
   }
   const src = PREFIX + randomId()
-  const preview = URL.createObjectURL(file)
-  const media = await measure(file, preview)
-  update(src, { name: file.name, preview, media, address: null, hasFailed: false })
+  update(src, { name: file.name, preview: URL.createObjectURL(file), media: null, address: null, hasFailed: false })
   return { src, done: send(src, issueId, file, onRetry) }
 }
 

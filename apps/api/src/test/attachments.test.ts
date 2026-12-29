@@ -209,6 +209,16 @@ describe('attachments', () => {
     for (const id of ids) assert.equal((await read(client, { url: `/issues/${issue.id}/attachments/${id}` })).status, 200)
   })
 
+  test('a file that a text shows cannot be attached to a comment', async () => {
+    const client = await setUp()
+    const { body: issue } = await client.get('/issues/ENG-1')
+    const id = await upload(client, new File(['a'], 'a.png'))
+    await client.post('/issues', { teamId: issue.teamId, title: 'Second', description: shown(issue.id, id) })
+    assert.equal((await client.post('/issues/ENG-1/comments', { body: '', attachmentIds: [id] })).status, 400)
+    await client.delete('/issues/ENG-1')
+    assert.equal((await read(client, { url: `/issues/${issue.id}/attachments/${id}` })).body, 'a')
+  })
+
   test('other workspaces cannot show or read a file, and a kept file cannot be replaced', async () => {
     const client = await setUp()
     const { body: issue } = await client.get('/issues/ENG-1')
