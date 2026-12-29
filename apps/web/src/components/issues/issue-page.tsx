@@ -107,10 +107,12 @@ function LoadedIssue({
           <EditableText value={issue.title} onCommit={(title) => save({ issue, patch: { title } }, `title of ${issue.key}`)} label="Title" required className={detailTitle} />
           {isRead ? (
             <EditableMarkdown
+              about={issue.id}
               value={issue.description}
-              onSave={(description) => save({ issue, patch: { description } }, `description of ${issue.key}`)}
-              maxLength={20_000}
+              onSave={(description, descriptionBefore) => save({ issue: { ...issue, description: descriptionBefore }, patch: { description, descriptionBefore } }, `description of ${issue.key}`)}
+              maxLength={50_000}
               members={members}
+              issueId={issue.id}
             />
           ) : (
             !error && <LoadingText label="Loading description" widths={['92%', '78%']} />
@@ -128,6 +130,7 @@ function LoadedIssue({
             events={issue.activity}
             isPublic={isPublic}
             members={members}
+            issueId={issue.id}
             onReply={(parentId, body, files) => addComment.mutateAsync({ body, files, parentId })}
           />
         ) : error ? (
@@ -136,7 +139,7 @@ function LoadedIssue({
           <LoadingText label="Loading activity" widths={['46%']} />
         )}
         <div className={styles.newComment}>
-          <CommentComposer about={issue.id} isPublic={isPublic} members={members} onSubmit={(body, files) => addComment.mutateAsync({ body, files })} />
+          <CommentComposer about={issue.id} issueId={issue.id} isPublic={isPublic} members={members} onSubmit={(body, files) => addComment.mutateAsync({ body, files })} />
         </div>
       </DetailSection>
     </DetailLayout>

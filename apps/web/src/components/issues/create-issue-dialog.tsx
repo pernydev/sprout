@@ -1,7 +1,7 @@
 import { Folder01Icon, Globe02Icon, Tag01Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
-import { MentionMenu } from '@/components/markdown/mention-menu'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject, type KeyboardEvent, type ReactNode } from 'react'
+import { RichText, type RichTextHandle } from '@/components/markdown/rich-text'
 import { TeamIcon } from '@/components/teams/team-icon'
 import { Avatar } from '@/components/ui/avatar/avatar'
 import { Button } from '@/components/ui/button/button'
@@ -11,7 +11,6 @@ import { Keycaps } from '@/components/ui/keys'
 import { Icon } from '@/components/ui/lib/icons'
 import { MenuCreateField, MultiMenu, NONE, PickMenu } from '@/components/ui/option-menu'
 import { Tooltip } from '@/components/ui/tooltip/tooltip'
-import { useAutoHeight } from '@/components/ui/use-auto-height'
 import { type Project, messageOf } from '@/lib/api/client'
 import { hasDraft } from '@/lib/has-draft'
 import { useIsGuest, useViewer } from '@/lib/session'
@@ -25,8 +24,10 @@ import { type NewDraft, type RefusedIssue, changesTo, isWriting, newIssues } fro
 import { peopleOptions, priorityOptions, projectOptions, statusOptions } from './issue-pickers'
 
 const NO_TEXT = { title: '', description: '' }
-/** What was typed but not created yet, by who typed it and the parent issue, if any. */
-const drafts = new Map<string, typeof NO_TEXT>()
+/** What was typed but not created yet, by who typed it and the parent issue, if any. Files belong to the id that the issue is going to have. */
+const drafts = new Map<string, typeof NO_TEXT & { id: string }>()
+/** Where they are being written, by the same key. */
+const editors = new Map<string, RefObject<RichTextHandle | null>>()
 
 /** The "New issue" dialog. Opens the new issue at once, unless Shift is held. If the issue is refused later, `RefusedIssueDialog` brings back what was typed. */
 export function CreateIssueDialog({
@@ -130,10 +131,14 @@ function CreateIssueForm({
   const viewer = useViewer()
   const draftKey = `${viewer} ${parent?.id ?? ''}`
   // The same until it is created, so that sending it again never makes a second one.
-  const [id, setId] = useState(() => written?.id ?? newIssueId())
+  const [id, setId] = useState(() => written?.id ?? drafts.get(draftKey)?.id ?? newIssueId())
   const [error, setError] = useState(refused?.error ?? null)
   const isSending = useRef(false)
-  const [text, setText] = useState(written ? { title: written.title, description: written.description ?? '' } : (drafts.get(draftKey) ?? NO_TEXT))
+  const [isWaiting, setWaiting] = useState(false)
+  /** Someone wants to go on to the description, which may still have to be loaded. */
+  const [goesOn, setGoesOn] = useState(false)
+  const [start, setStart] = useState(written ? { title: written.title, description: written.description ?? '' } : (drafts.get(draftKey) ?? NO_TEXT))
+  const [title, setTitle] = useState(start.title)
   const [pickedTeam, setPickedTeam] = useState(written?.teamId)
   const [pickedStatusId, setPickedStatusId] = useState(written?.statusId ?? initialStatusId)
   const [priority, setPriority] = useState<IssuePriority>(written?.priority ?? 'none')
@@ -144,8 +149,7 @@ function CreateIssueForm({
   const [createdCount, setCreatedCount] = useState(0)
 
   const titleField = useRef<HTMLInputElement>(null)
-  const descriptionField = useRef<HTMLTextAreaElement>(null)
-  useAutoHeight(descriptionField, text.description)
+  const editor = useRef<RichTextHandle>(null)
   useEffect(() => titleField.current?.focus(), [createdCount])
   useEffect(() => {
     if (refused) return
@@ -165,28 +169,59 @@ function CreateIssueForm({
   const chosenProject = projects.find((candidate) => candidate.id === projectId)
   const status = statuses.find((one) => (pickedStatusId ? one.id === pickedStatusId : one.category === 'todo'))
   const labels = allLabels.filter((label) => labelIds.includes(label.id))
-  const trimmed = text.title.trim()
+  const trimmed = title.trim()
   const canSubmit = trimmed !== '' && teamId !== undefined
 
-  function edit(change: Partial<typeof NO_TEXT>) {
-    const next = { ...text, ...change }
-    setText(next)
-    setError(null)
-    if (!refused) drafts.set(draftKey, next)
-  }
+  const readDescription = () => editor.current?.markdown() ?? start.description
+
+  const isCreated = useRef(false)
+  const keepDraft = useRef(() => {})
+  useLayoutEffect(() => {
+    keepDraft.current = () => {
+      if (refused || isCreated.current) return
+      const draft = { title, description: readDescription(), id }
+      drafts.set(draftKey, draft)
+      const written = editor.current
+      if (!written?.hasUploads()) return
+      void written.arrivals().then((added) => {
+        const kept = drafts.get(draftKey)
+        const reopened = editors.get(draftKey)?.current
+        if (!added || kept?.id !== id) return
+        if (reopened) reopened.append(added)
+        else drafts.set(draftKey, { ...kept, description: kept === draft ? written.markdown() : `${kept.description}\n\n${added}` })
+      })
+    }
+  })
+  // While the editor is still there.
+  useLayoutEffect(() => {
+    if (!refused) editors.set(draftKey, editor)
+    return () => keepDraft.current()
+  }, [draftKey, refused])
 
   // A sub-issue shows on the page of its parent.
   const canOpen = !parent && !createMore
 
   async function submit(staysHere: boolean) {
     if (!canSubmit || isSending.current) return
+    if (editor.current?.hasFailures()) return showFailure('A file could not be uploaded. Try it again or take it out of the text first.')
     isSending.current = true
+    if (editor.current?.hasUploads()) {
+      setWaiting(true)
+      const haveArrived = await editor.current.uploaded()
+      setWaiting(false)
+      // Closed by now, or something is missing that was meant to be there.
+      isSending.current = false
+      // With what was changed in the meantime.
+      if (haveArrived && editor.current) void latestSubmit.current(staysHere)
+      return
+    }
+    const description = readDescription()
     const opens = canOpen && !staysHere && !hasDraft()
     const draft: NewDraft = {
       id,
       teamId,
       title: trimmed,
-      description: text.description,
+      description,
       statusId: status?.id,
       priority,
       assignee: assignee ? { id: assignee.id, name: assignee.name } : null,
@@ -200,13 +235,21 @@ function CreateIssueForm({
     isSending.current = false
     if (refusal) return setError(refusal)
     if (!refused) drafts.delete(draftKey)
+    isCreated.current = !createMore
     if (!createMore) onDone()
     if (opens) void navigate({ to: '/issues/$issueKey', params: { issueKey: id } })
     if (!createMore) return
-    setText(NO_TEXT)
+    setStart(NO_TEXT)
+    setGoesOn(false)
+    setTitle('')
     setId(newIssueId())
     setCreatedCount((count) => count + 1)
   }
+
+  const latestSubmit = useRef(submit)
+  useEffect(() => {
+    latestSubmit.current = submit
+  })
 
   /** Nobody waits for this: by the time it is done, the dialog is closed or has the next issue in it. */
   async function create(draft: NewDraft, opens: boolean) {
@@ -234,8 +277,10 @@ function CreateIssueForm({
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
     if (event.metaKey || event.ctrlKey) void submit(event.shiftKey)
-    else if (event.target === titleField.current) descriptionField.current?.focus()
-    else return
+    else if (event.target === titleField.current) {
+      if (editor.current) editor.current.focus()
+      else setGoesOn(true)
+    } else return
     event.preventDefault()
   }
 
@@ -246,6 +291,7 @@ function CreateIssueForm({
       data-primary=""
       className={styles.submit}
       disabled={!canSubmit}
+      loading={isWaiting}
       onClick={(event) => {
         event.preventDefault()
         void submit(event.shiftKey)
@@ -257,7 +303,7 @@ function CreateIssueForm({
   )
 
   return (
-    <form onKeyDown={onKeyDown}>
+    <form onKeyDownCapture={onKeyDown}>
       <input
         ref={titleField}
         className={styles.title}
@@ -266,19 +312,24 @@ function CreateIssueForm({
         required
         autoComplete="off"
         enterKeyHint="next"
-        value={text.title}
-        onChange={(event) => edit({ title: event.target.value })}
+        value={title}
+        onChange={(event) => {
+          setTitle(event.target.value)
+          setError(null)
+        }}
       />
-      <textarea
-        ref={descriptionField}
+      <RichText
+        key={id}
+        ref={editor}
         className={styles.description}
-        aria-label="Description"
+        label="Description"
         placeholder="Add a description…"
-        rows={3}
-        value={text.description}
-        onChange={(event) => edit({ description: event.target.value })}
+        initial={start.description}
+        autoFocus={goesOn}
+        members={members}
+        issueId={id}
+        onChange={() => setError(null)}
       />
-      <MentionMenu field={descriptionField} members={members} />
       {/* The key closes a menu that was open when an issue was created, which would keep focus from the title. */}
       <div key={createdCount} className={styles.chips}>
         <PickMenu

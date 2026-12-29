@@ -39,6 +39,7 @@ What someone cannot see **does not seem to exist**: a 404, or the same 400 as fo
 | Way | What holds |
 |---|---|
 | **Issues** | Reading, changing, deleting, commenting and attachments all find the issue through one lookup that takes the person (`isIssue`). An issue can only be assigned to someone who sees its team. |
+| **Pictures, videos and files in texts** | A file can be opened by whoever sees the issue it was uploaded to, or any description or comment that shows it. Whoever copies a picture from a private team into a text elsewhere shows it to the readers of that text. |
 | **Sub-issues** | A parent in a hidden team is left out, and so are hidden sub-issues and their counts. Such a parent cannot be replaced or removed by someone who does not see it. They are told that there is one, but not which. |
 | **Relations** | An issue only shows relations to issues that the person sees, and says nothing of others. Setting or removing one takes seeing both issues. |
 | **Search and lists** | Search works on the web app's copy of the workspace, which only holds what its person sees (see [sync.md](sync.md)). Lists in the API are filtered in the query. |

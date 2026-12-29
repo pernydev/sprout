@@ -1,6 +1,7 @@
 import { and, eq, exists, inArray, or, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
+import { keepUploads } from '../attachments.ts'
 import { personOf, seesProject, seesTeam, stopSharingHidden } from '../access.ts'
 import { type AppEnv, type Auth, refuseGuests, requireOwner, requireSession } from '../auth.ts'
 import type { Transaction } from '../connections/lock.ts'
@@ -187,6 +188,7 @@ export const projectRoutes = new Hono<AppEnv>()
         .onConflictDoNothing()
         .returning({ id: projects.id })
       if (!created) throw nameTaken()
+      await keepUploads(tx, auth.workspace.id, input.description ?? '')
       if (linked?.length) {
         await tx.insert(projectTeams).values(linked.map((teamId) => ({ projectId: created.id, teamId })))
       }
@@ -213,6 +215,7 @@ export const projectRoutes = new Hono<AppEnv>()
         const linked = await requireTeams(tx, auth, teamIds)
         if (Object.keys(changes).length > 0) {
           await tx.update(projects).set(changes).where(eq(projects.id, id))
+          await keepUploads(tx, auth.workspace.id, changes.description ?? '')
         }
         if (linked !== undefined) {
           // The teams they cannot see stay, and are not mentioned.

@@ -1,5 +1,6 @@
 /** Where the engine meets the browser and the API: the one of this page, for whoever is signed in. */
 import { onlineManager } from '@tanstack/react-query'
+import { hasDraft } from '@/lib/has-draft'
 import { ApiError, ConnectionError, request } from '@/lib/api/client'
 import { issueQuery, sessionQuery } from '@/lib/api/queries'
 import { queryClient } from '@/lib/query-client'
@@ -42,7 +43,8 @@ const after: Outside['after'] = (ms, run) => {
 const LOAD_AGAIN_AFTER = 60_000
 
 const isTyping = () =>
-  document.activeElement?.matches('input, textarea') ||
+  document.activeElement?.matches('input, textarea, [contenteditable="true"]') ||
+  hasDraft() ||
   document.querySelector('[role="dialog"]') !== null ||
   [...document.querySelectorAll<HTMLTextAreaElement>('form textarea')].some(({ value }) => value !== '')
 

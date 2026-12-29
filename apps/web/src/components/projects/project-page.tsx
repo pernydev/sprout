@@ -55,6 +55,7 @@ function LoadedProject({ project, onCreate }: { project: Project; onCreate: (sta
           />
           <EditableMarkdown
             startsShort
+            about={project.id}
             value={project.description}
             onSave={(description) => update.mutateAsync({ description })}
             maxLength={20_000}

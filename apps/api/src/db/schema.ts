@@ -634,16 +634,27 @@ export const issueEvents = pgTable(
   (table) => [index().on(table.issueId), index().on(table.pullRequestId), unique().on(table.agentRunId, table.agentRequestId)],
 )
 
-/** Files on their way to a comment that has not been sent yet. If it never is, they are removed after a day. */
-export const uploads = pgTable('uploads', {
-  id: id(),
-  /** Not a reference: if the issue is deleted first, the file still has to be removed. */
-  issueId: uuid().notNull(),
-  name: text().notNull(),
-  /** In bytes. */
-  size: integer().notNull(),
-  createdAt: createdAt(),
-})
+/**
+ * Files that are not attached to a comment: those that the description or a comment shows within its text, and those
+ * whose text has not been saved yet. If it never is, they are removed after a week.
+ */
+export const uploads = pgTable(
+  'uploads',
+  {
+    id: id(),
+    /** Not a reference: the issue may not be created yet, and if it is deleted first, the file still has to be removed. */
+    issueId: uuid().notNull(),
+    /** Whose members can read it. Missing on those from before files could be shown within a text. */
+    workspaceId: uuid(),
+    name: text().notNull(),
+    /** In bytes. */
+    size: integer().notNull(),
+    /** Set once a saved text in the workspace has shown it. From then on it stays as long as the issue, as undo can bring it back, or any other that shows it. */
+    isKept: boolean().notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (table) => [index().on(table.issueId), index('uploads_unused_index').on(table.createdAt).where(sql`not ${table.isKept}`)],
+)
 
 /** One entry in a person's inbox, pointing at what caused it: an issue's timeline event, a pull request's, or a run that ended. */
 export const notifications = pgTable(

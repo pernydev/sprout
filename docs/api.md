@@ -135,16 +135,29 @@ Wherever the API takes the key of an issue, such as `ENG-142`, it also takes its
 | --- | --- |
 | `GET /issues?teamId=&projectId=&parentKey=` | List issues, optionally for one team, one project or the sub-issues of one issue. Each has its `parent` (`id`, `key`, `title` and `status`, or null) and how many sub-issues it has (`subIssueCount`, `subIssueDoneCount`) |
 | `POST /issues` | Create an issue. With `parentKey` it becomes a [sub-issue](#sub-issues). It gets the `id` you send, if any, which has to be a new UUID. Sending the same one again, whatever else the request says, changes nothing and answers 200 instead of 201, with the issue as it is now. 409 `id_taken` if anything else has that id |
-| `GET /issues/:key`, `PATCH /issues/:key`, `DELETE /issues/:key` | Read, change and delete one issue. Reading includes its linked pull requests and its `subIssues` (`id`, `key`, `title`, `status`, `statusName`, `priority` and `assignee`), and its [relations](#relations). Changing `parentKey` moves it under another issue, or under none with null. Moving an issue into a public project needs a browser session and `confirmPublic: true`. If the issue is in a project or under a parent that you cannot see, which then reads as null, changing `projectId` or `parentKey` answers 400. An entry of its `activity` that has an `agentRunId`, also a reply, was made by an agent for the `actor`, in that run |
+| `GET /issues/:key`, `PATCH /issues/:key`, `DELETE /issues/:key` | Read, change and delete one issue. Reading includes its linked pull requests and its `subIssues` (`id`, `key`, `title`, `status`, `statusName`, `priority` and `assignee`), and its [relations](#relations). With `descriptionBefore`, a new `description` is refused with 409 `description_changed` if the issue has another one than that by now. Changing `parentKey` moves it under another issue, or under none with null. Moving an issue into a public project needs a browser session and `confirmPublic: true`. If the issue is in a project or under a parent that you cannot see, which then reads as null, changing `projectId` or `parentKey` answers 400. An entry of its `activity` that has an `agentRunId`, also a reply, was made by an agent for the `actor`, in that run |
 | `PUT /issues/:key/relations/:other`, `DELETE /issues/:key/relations/:other` | Say what another issue is to this one, with `type`: `blocked_by`, `blocking` or `related`, or remove the [relation](#relations). Both answer with the issue |
 | `POST /issues/:key/comments` | Add a comment, or a reply with `parentId`. `attachmentIds` names up to 20 files that were uploaded for it; `body` can then be empty |
-| `POST /issues/:key/attachments` | Start uploading a file for a comment on this issue: `name` and `size` in bytes, at most 25 MB. Answers with its `id` and an `uploadUrl` |
-| `PUT <uploadUrl>` | Send the file itself, with the content type `application/octet-stream`. If the address starts with `/api`, it needs the session or token like any other. Otherwise it is one in a bucket that works for five minutes, and must not get them. A file that no comment names within a day is removed |
-| `GET /issues/:key/attachments/:id` | One attached file, or a redirect to it. Its address is the `url` of an entry in a comment's `attachments`, which is null for those from before files were kept |
+| `POST /issues/:key/attachments` | Start uploading a file for a comment on this issue, or to [show within a text](#pictures-and-videos): `name` and `size` in bytes, at most 25 MB. Answers with its `id` and an `uploadUrl`. `:key` can also be a new UUID that an issue is about to be created with |
+| `PUT <uploadUrl>` | Send the file itself, with the content type `application/octet-stream`. If the address starts with `/api`, it needs the session or token like any other. Otherwise it is one in a bucket that works for five minutes, and must not get them. A file that no comment or text of the issue names within a week is removed |
+| `GET /issues/:key/attachments/:id` | One file, or a redirect to it. Its address is the `url` of an entry in a comment's `attachments`, which is null for those from before files were kept. Without a redirect it takes a `Range` |
 
 #### Mentions
 
-`@username` in a comment, or in the description of an issue, mentions the member with that username and notifies them. Those between backticks or in a fenced block of code do not count, and neither do people outside the workspace. When a description changes, only those it did not mention before are notified. The `activity` then has an entry `mentioned`, with their usernames as the `target`.
+`@username` in a comment, or in the description of an issue, mentions the member with that username and notifies them. Those between backticks or in a fenced block of code do not count, and neither do people outside the workspace. When a description changes, only those it has never mentioned before are notified. The `activity` then has an entry `mentioned`, with their usernames as the `target`.
+
+#### Pictures and videos
+
+Descriptions and comments are Markdown. To show a picture or video within one, upload it to the issue and refer to it like to any picture, by the `id` of the issue and that of the file:
+
+```markdown
+![A name](/api/issues/<issue id>/attachments/<file id>#1280x720)
+![A name](/api/issues/<issue id>/attachments/<file id>#video=1280x720)
+```
+
+What follows the `#` is optional for pictures. It says how large it is in pixels, so that the page can leave room for it. PNG, JPEG, GIF, WebP, AVIF, MP4, WebM and MOV are shown, going by the name that was uploaded. Any other file can be linked to: `[report.pdf](/api/issues/…)`. Pictures from other servers are only shown as a link, as loading one would tell its server who is reading.
+
+A file that a saved text has shown is kept until its issue is deleted, even if the text changes. If other issues in the workspace or the description of a project show it too, under the same address, it stays for as long as they do. It can be opened by whoever sees the issue it was uploaded to, or any text that shows it, also if the issue is in a [public project](#public-projects), where readers only see its name.
 
 #### Statuses
 

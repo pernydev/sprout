@@ -7,7 +7,7 @@ import { teams, users, workspaceMembers } from './db/schema.ts'
 const CODE_BLOCK = /^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*(`{3,}|~{3,})(?![`~]|.*`).*\n(?:[^]*?^[ \t>]*\1[`~]*[ \t]*$|[^]*)/gm
 /** Between backticks, in the same paragraph or item of a list. */
 const CODE = /(?<![`\\])(`+)(?!`)(?:(?!\n[ \t>]*(?:\n|[-*+][ \t]|\d+[.)][ \t]))[^])+?(?<!`)\1(?!`)/g
-/** Not one in an email address, a link or `@types/node`. The web app marks the same ones, in `markdown.tsx`. */
+/** Not one in an email address, a link or `@types/node`. The web app marks the same ones, in its `mentions.ts`. */
 const MENTION = /(?<![a-z0-9@/])@([a-z0-9][a-z0-9._-]{2,39})(?![a-z0-9._-]|[/@][a-z0-9])/gi
 
 /** Which of these usernames a text mentions. What follows one at the end of a sentence could be part of it too. */

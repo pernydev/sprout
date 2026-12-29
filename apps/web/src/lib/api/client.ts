@@ -518,6 +518,8 @@ export type IssuePatch = Partial<
 > & {
   /** Moving an issue into a public project is refused without this. */
   confirmPublic?: boolean
+  /** What the description was written on. If it is another one by now, the change is refused. */
+  descriptionBefore?: string
 }
 
 /** The API accepts no more than this. */

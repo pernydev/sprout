@@ -414,6 +414,31 @@ describe('issues', () => {
     assert.equal((await ina.get(`/issues/${secret.key}`)).body.title, `${SECRET} issue`)
   })
 
+  test('show their files to those who see them, or another text that shows the same file', async () => {
+    const { olga, ina, gus, sec, open, other, secret } = await setUp()
+    const upload = async (client: Client, issueId: string) => {
+      const { status, body } = await client.post(`/issues/${issueId}/attachments`, { name: 'a.png', size: 1 })
+      assert.equal(status, 201)
+      assert.equal((await client.request('PUT', body.uploadUrl.replace('/api', ''), new File(['a'], 'a.png'), { 'Content-Type': 'application/octet-stream' })).status, 204)
+      return `/issues/${issueId}/attachments/${body.id}`
+    }
+    const statuses = async (path: string) => Promise.all([ina, olga, gus].map(async (client) => (await client.get(path)).status))
+    assert.equal((await olga.post(`/issues/${secret.id}/attachments`, { name: 'a.png', size: 1 })).status, 404)
+
+    const file = await upload(ina, secret.id)
+    await ina.patch(`/issues/${secret.key}`, { description: `![a](/api${file})` })
+    assert.deepEqual(await statuses(file), [200, 404, 404])
+    await ina.post(`/issues/${other.key}/comments`, { body: `![a](/api${file})` })
+    assert.deepEqual(await statuses(file), [200, 200, 404])
+    await ina.patch(`/issues/${open.key}`, { description: `![a](/api${file})` })
+    assert.deepEqual(await statuses(file), [200, 200, 200])
+
+    const planned = await upload(ina, secret.id)
+    await createProject(ina, 'Hidden', [sec.id]).then((id) => ina.patch(`/projects/${id}`, { description: `![a](/api${planned})` }))
+    await ina.delete(`/issues/${secret.key}`)
+    assert.deepEqual(await statuses(planned), [200, 404, 404])
+  })
+
   test('are only given to people who see them', async () => {
     const { olga, ina, open, other, secret, sec, ids } = setup
     for (const assigneeId of [ids.max, ids.gus]) {

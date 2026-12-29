@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { getMimeType } from 'hono/utils/mime'
 import { z } from 'zod'
-import { MAX_ATTACHMENT_BYTES, claimUploads, removeFiles, startUpload, storage } from '../attachments.ts'
+import { MAX_ATTACHMENT_BYTES, claimUploads, findShown, keepUploads, rangeOf, removeFiles, startUpload, storage } from '../attachments.ts'
 import { type Person, type Reader, personOf, seesKey, seesProject, seesTeam, whoSees } from '../access.ts'
 import type { AppEnv, Auth } from '../auth.ts'
 import type { Transaction } from '../connections/lock.ts'
@@ -80,6 +80,8 @@ const updateIssueBody = z
     deadline: deadline.nullable(),
     labelIds: z.array(uuid).max(50),
     parentKey: issueKey.nullable(),
+    /** What `description` replaces. If the issue has another one by now, nothing is changed. */
+    descriptionBefore: description,
     /** Has to be true to move the issue into a public project. */
     confirmPublic: z.boolean(),
   })
@@ -309,6 +311,28 @@ async function requireIssue(auth: Auth, keyOrId: string) {
   return issue
 }
 
+/** The id of the issue that a file is uploaded for. It can also be one that nothing has yet, for an issue that is still being written. */
+async function requireUploadTarget(auth: Auth, keyOrId: string) {
+  if (uuid.safeParse(keyOrId).success) {
+    const [issue] = await db.select({ id: issues.id }).from(issues).where(eq(issues.id, keyOrId))
+    if (!issue) return keyOrId.toLowerCase()
+  }
+  return (await requireIssue(auth, keyOrId)).id
+}
+
+/** A file attached to a comment of the issue, or shown within any text. Then the issue in its address may be gone, or was never created. */
+async function findFile(auth: Auth, keyOrId: string, id: string) {
+  if (!uuid.safeParse(id).success) return
+  const shown = await findShown(personOf(auth), id.toLowerCase())
+  if (shown) return shown
+  const issue = await requireIssue(auth, keyOrId)
+  const [event] = await db
+    .select({ attachments: issueEvents.attachments })
+    .from(issueEvents)
+    .where(and(eq(issueEvents.issueId, issue.id), sql`${issueEvents.attachments} @> ${JSON.stringify([{ id }])}::jsonb`))
+  return event?.attachments.find((candidate) => candidate.id === id)
+}
+
 /** Someone who can be given an issue of this team. */
 async function requireMember(database: Database, workspaceId: string, teamId: string, userId: string) {
   const [member] = await database
@@ -478,6 +502,7 @@ export const issueRoutes = new Hono<AppEnv>()
           recipients: [assignee.id],
         })
       }
+      await keepUploads(tx, issue.workspaceId, issue.description)
       await announceMentions(tx, issue, { description: issue.description, assigneeId: assignee?.id }, auth.user.id)
       return { key: issue.key, isNew: true }
     })
@@ -518,6 +543,9 @@ export const issueRoutes = new Hono<AppEnv>()
         .where(isIssue(personOf(auth), key))
         .for('update')
       if (!current) throw notFound('Issue')
+      if (input.descriptionBefore !== undefined && input.descriptionBefore !== current.description) {
+        throw new ApiError(409, 'description_changed', 'Someone else has changed the description since.')
+      }
 
       const events: (typeof issueEvents.$inferInsert)[] = []
       const record = (type: 'status_changed' | 'assigned' | 'labeled' | 'parent_set' | 'parent_removed', target: string) =>
@@ -577,12 +605,13 @@ export const issueRoutes = new Hono<AppEnv>()
         if (before) record('parent_removed', before.key)
       }
 
-      const { status: _status, statusId: _statusId, labelIds: _labelIds, parentKey: _parentKey, confirmPublic: _confirmPublic, ...columns } = input
+      const { status: _status, statusId: _statusId, labelIds: _labelIds, parentKey: _parentKey, confirmPublic: _confirmPublic, descriptionBefore: _before, ...columns } = input
       await tx
         .update(issues)
         .set({ ...columns, ...(isMoved && { status: status.category, statusId: status.id }), parentId, updatedAt: new Date() })
         .where(eq(issues.id, current.id))
       if (input.description) {
+        await keepUploads(tx, current.workspaceId, input.description)
         await announceMentions(tx, current, { description: input.description, before: current.description }, auth.user.id)
       }
       if (events.length === 0) return
@@ -633,11 +662,11 @@ export const issueRoutes = new Hono<AppEnv>()
     return c.json(await loadIssueDetail(db, c.var.auth, key))
   })
 
-  /** The first step of attaching a file. Answers where to PUT it, after which a comment can name its `id`. */
+  /** The first step of attaching a file. Answers where to PUT it, after which a comment can name its `id`, or a text show it. */
   .post('/:key/attachments', jsonBody(uploadBody), async (c) => {
     const key = c.req.param('key')
     const file = c.req.valid('json')
-    const id = await startUpload((await requireIssue(c.var.auth, key)).id, file)
+    const id = await startUpload(c.var.auth.workspace.id, await requireUploadTarget(c.var.auth, key), file)
     const uploadUrl = (await storage.direct?.uploadUrl(id, file.size)) ?? `/api/issues/${key}/attachments/${id}`
     return c.json({ id, uploadUrl }, 201)
   })
@@ -652,9 +681,12 @@ export const issueRoutes = new Hono<AppEnv>()
     }),
     async (c) => {
       const id = c.req.param('id')
-      const issue = await requireIssue(c.var.auth, c.req.param('key'))
+      const issueId = await requireUploadTarget(c.var.auth, c.req.param('key'))
       const [upload] = uuid.safeParse(id).success
-        ? await db.select({ size: uploads.size }).from(uploads).where(and(eq(uploads.id, id), eq(uploads.issueId, issue.id)))
+        ? await db
+            .select({ size: uploads.size })
+            .from(uploads)
+            .where(and(eq(uploads.id, id), eq(uploads.issueId, issueId), eq(uploads.isKept, false), eq(uploads.workspaceId, c.var.auth.workspace.id)))
         : []
       if (!upload) throw notFound('Upload')
       const file = await c.req.blob()
@@ -664,32 +696,33 @@ export const issueRoutes = new Hono<AppEnv>()
     },
   )
 
-  /** A file attached to a comment. Anyone can attach anything, so only pictures are ever opened in the browser. */
+  /** A file of the issue. Anyone can attach anything, so only pictures and videos are ever opened in the browser. */
   .get('/:key/attachments/:id', async (c) => {
     const id = c.req.param('id')
-    const issue = await requireIssue(c.var.auth, c.req.param('key'))
-    const [event] = await db
-      .select({ attachments: issueEvents.attachments })
-      .from(issueEvents)
-      .where(and(eq(issueEvents.issueId, issue.id), sql`${issueEvents.attachments} @> ${JSON.stringify([{ id }])}::jsonb`))
-    const attachment = event?.attachments.find((candidate) => candidate.id === id)
+    const attachment = await findFile(c.var.auth, c.req.param('key'), id)
     if (!attachment) throw notFound('Attachment')
 
-    const mime = getMimeType(attachment.name) ?? ''
-    const isPicture = /^image\/(png|jpeg|gif|webp|avif)$/.test(mime)
-    const type = isPicture ? mime : 'application/octet-stream'
-    const disposition = `${isPicture ? 'inline' : 'attachment'};filename*=UTF-8''${encodeURIComponent(attachment.name)}`
+    const mime = /\.mov$/i.test(attachment.name) ? 'video/quicktime' : (getMimeType(attachment.name) ?? '')
+    const isMedia = /^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm|quicktime))$/.test(mime)
+    const type = isMedia ? mime : 'application/octet-stream'
+    const disposition = `${isMedia ? 'inline' : 'attachment'};filename*=UTF-8''${encodeURIComponent(attachment.name)}`
     if (storage.direct) {
       c.header('Cache-Control', 'private, no-store')
       return c.redirect(await storage.direct.downloadUrl(id, type, disposition))
     }
-    return new Response(await storage.get(id), {
+    // What a page shows is loaded each time it is opened. Browsers may keep that, but have to ask before they use it.
+    const headers = { 'Cache-Control': isMedia ? 'private, no-cache' : 'private, no-store', ETag: `"${id}"`, 'X-Content-Type-Options': 'nosniff' }
+    if (c.req.header('If-None-Match') === headers.ETag) return new Response(null, { status: 304, headers })
+    const range = rangeOf(c.req.header('Range'), attachment.size)
+    return new Response(await storage.get(id, range), {
+      status: range ? 206 : 200,
       headers: {
+        ...headers,
         'Content-Type': type,
         'Content-Disposition': disposition,
-        'Content-Length': String(attachment.size),
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
+        'Content-Length': String(range ? range.end - range.start + 1 : attachment.size),
+        'Accept-Ranges': 'bytes',
+        ...(range && { 'Content-Range': `bytes ${range.start}-${range.end}/${attachment.size}` }),
       },
     })
   })

@@ -99,6 +99,16 @@ describe('teams', () => {
 })
 
 describe('issues', () => {
+  test('a description is not replaced if it is another one than expected', async () => {
+    const { client } = await signUpOwner()
+    const team = await createTeam(client)
+    await client.post('/issues', { teamId: team.id, title: 'Shared', description: 'one' })
+    assert.equal((await client.patch('/issues/ENG-1', { description: 'two', descriptionBefore: 'one' })).body.description, 'two')
+    const late = await client.patch('/issues/ENG-1', { description: 'mine', descriptionBefore: 'one' })
+    assert.deepEqual([late.status, late.body.error.code], [409, 'description_changed'])
+    assert.equal((await client.patch('/issues/ENG-1', { title: 'Same' })).body.description, 'two')
+  })
+
   test('issues get sequential keys per team and start with a "created" entry', async () => {
     const { client } = await signUpOwner()
     const team = await createTeam(client)
