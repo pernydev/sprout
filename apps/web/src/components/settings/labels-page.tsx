@@ -98,11 +98,10 @@ export function LabelsPage() {
 
   function add(name: string) {
     setAdding(null)
-    create.mutate(name, {
-      onError: (error) => {
-        setAdding(name)
-        showFailure(messageOf(error, 'The label could not be added. Try again.'))
-      },
+    create.mutateAsync(name).catch((error: unknown) => {
+      showFailure(messageOf(error, 'The label could not be added. Try again.'))
+      // The field takes the focus, which would save a label's name while it is being changed.
+      if (!document.activeElement?.matches('textarea')) setAdding((current) => current ?? name)
     })
   }
 
