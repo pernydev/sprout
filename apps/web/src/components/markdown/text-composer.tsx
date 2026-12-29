@@ -51,6 +51,7 @@ export function TextComposer({
   const [sending, setSending] = useState<'main' | 'other' | null>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const canSend = sending === null && (allowEmpty || body.trim() !== '')
+  const isChanged = body.trim() !== initial.trim()
   useAutoHeight(textarea, isPreview ? '' : body)
 
   // Inside the diff the field exists a moment before the line it belongs to makes room for it, and
@@ -86,7 +87,7 @@ export function TextComposer({
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
       void send('main')
-    } else if (event.key === 'Escape' && onCancel && body.trim() === initial.trim()) {
+    } else if (event.key === 'Escape' && onCancel && !isChanged) {
       event.preventDefault()
       event.stopPropagation()
       onCancel()
@@ -95,6 +96,7 @@ export function TextComposer({
 
   return (
     <form
+      data-changed={isChanged}
       className={issueStyles.composer}
       onSubmit={(event: FormEvent) => {
         event.preventDefault()

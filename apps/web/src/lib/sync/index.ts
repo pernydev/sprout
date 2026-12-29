@@ -8,6 +8,7 @@ export type { SyncStatus } from './engine'
 export {
   type IssueDetail,
   type PullRequests,
+  readIssue,
   useAddComment,
   useCreateIssue,
   useCreateLabel,

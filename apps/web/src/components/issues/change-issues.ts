@@ -3,9 +3,9 @@ import { ApiError, type IssuePatch } from '@/lib/api/client'
 import { useIsPublic } from '@/hooks/use-is-public'
 import { useSession, viewerIn } from '@/lib/session'
 import { createStore } from '@/lib/store'
-import { useUpdateListedIssue } from '@/lib/sync'
-import { showNote } from '@/lib/toasts'
-import type { Issue } from '@/lib/types'
+import { readIssue, useUpdateListedIssue } from '@/lib/sync'
+import { showFailure, showNote } from '@/lib/toasts'
+import type { Issue, Named } from '@/lib/types'
 import { newIssues } from './new-issues'
 
 interface Change {
@@ -13,6 +13,7 @@ interface Change {
   patch: IssuePatch
 }
 
+/** A change that was made, with the issue as that left it, and what would put it back. */
 interface Done {
   /** What was changed, e.g. "status of ENG-1". */
   what: string
@@ -39,6 +40,14 @@ export const nameOfIssues = (issues: { key: string }[]) => (issues.length === 1 
 /** The same fields as in a patch, as they are now. */
 const currentValues = (issue: Issue, { confirmPublic: _confirmPublic, ...patch }: IssuePatch): IssuePatch =>
   Object.fromEntries((Object.keys(patch) as (keyof typeof patch)[]).map((field) => [field, issue[field]]))
+
+/** People, projects, parents and labels go by their ids. */
+const identityOf = (value: unknown): unknown =>
+  Array.isArray(value) ? value.map(identityOf).sort().join() : ((value as Partial<Named> | null | undefined)?.id ?? value)
+
+/** Whether nobody has changed the same fields again since. */
+export const isAsLeft = ({ issue, patch }: Change, now: Issue) =>
+  (Object.keys(patch) as (keyof Issue & keyof IssuePatch)[]).every((field) => identityOf(now[field]) === identityOf(issue[field]))
 
 /** Changes one or more issues at once, in a way that can be undone. Asks first if that would make any of them public. */
 export function useChangeIssues() {
@@ -85,7 +94,9 @@ export function useChangeIssues() {
     const left = undoes?.changes.filter(({ issue }) => failed.has(issue.id) && !hopeless.has(issue.id)) ?? []
     const rest = undoes && left.length > 0 ? { ...undoes, changes: left } : undefined
     if (rest) done = [...done, rest]
-    else if (undoes && failed.size < changes.length) showNote(`Undid the change to the ${what}.`)
+    else if (undoes && failed.size < changes.length) {
+      showNote(`Undid the change to the ${what}${changes.length < undoes.changes.length ? ', except where it was changed again since' : ''}.`)
+    }
     if (refused.length > 0) publicMove.set({ what, changes: refused, exposing: refused, undoes: rest })
   }
 
@@ -93,8 +104,25 @@ export function useChangeIssues() {
     const exposing = changes.filter(
       ({ issue, patch }) => isPublic(patch.project) && patch.project?.id !== issue.project?.id,
     )
-    if (exposing.length > 0) publicMove.set({ what, changes, exposing, undoes })
-    else void send(changes, what, undoes)
+    if (exposing.length > 0) {
+      // Whoever says no can still undo it later.
+      if (undoes) done = [...done, undoes]
+      publicMove.set({ what, changes, exposing, undoes })
+    } else void send(changes, what, undoes)
+  }
+
+  /** Undoes a change, but not where the same was changed again since, as that may have been someone else. */
+  async function putBack(last: Done) {
+    const { what, changes } = last
+    try {
+      const now = await Promise.all(changes.map(({ issue, patch }) => readIssue(issue.id, { withDescription: patch.description !== undefined })))
+      const left = changes.filter((change, index) => now[index] && isAsLeft(change, now[index]))
+      if (left.length > 0) sendOrAsk(left, what, last)
+      else showNote(`The ${what} was changed again since, so it stays as it is.`)
+    } catch {
+      done = [...done, last]
+      showFailure(`The change to the ${what} could not be undone. Try again.`)
+    }
   }
 
   return {
@@ -129,19 +157,21 @@ export function useChangeIssues() {
         undoes,
       )
     },
-    /** For what cannot be undone: undo then says so, rather than taking back what came before it. */
+    /** For what cannot be undone: undo then says so, rather than taking back what came before it. Answers with a way to forget it, for when it failed. */
     rememberFinal(what: string) {
-      done = [...done, { what, changes: [], viewer: viewerIn(queryClient) }]
+      const entry: Done = { what, changes: [], viewer: viewerIn(queryClient) }
+      done = [...done, entry]
+      return () => {
+        done = done.filter((one) => one !== entry)
+      }
     },
     /** Puts back what was changed last. False if there is nothing left to undo. */
     undo() {
       const last = done.at(-1)
       if (!last || last.viewer !== viewerIn(queryClient)) return false
-      if (last.changes.length === 0) {
-        done = done.slice(0, -1)
-        return showNote(last.what)
-      }
-      sendOrAsk(last.changes, last.what, last)
+      done = done.slice(0, -1)
+      if (last.changes.length === 0) return showNote(last.what)
+      void putBack(last)
     },
   }
 }

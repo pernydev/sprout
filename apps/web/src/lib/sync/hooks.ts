@@ -4,8 +4,9 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { type CommentBody, ConnectionError, type IssueDraft, type IssuePatch, type ProjectInput, type TeamChanges } from '@/lib/api/client'
 import { type ListedPullRequest, hostAccountQuery } from '@/lib/api/pull-requests'
 import { issueQuery } from '@/lib/api/queries'
+import { queryClient } from '@/lib/query-client'
 import { useSession } from '@/lib/session'
-import type { WorkspaceStatus } from '@/lib/types'
+import type { Issue, WorkspaceStatus } from '@/lib/types'
 import { sync } from './browser'
 import type { SyncChanges } from './changes'
 import { withDetail } from './detail'
@@ -52,6 +53,16 @@ const useOne = <T>(read: (running: Running) => T | null) => useCopy((running) =>
  * can show one goes by its id.
  */
 export const useIssue = (keyOrId: string) => useOne(({ views }) => views.issue(keyOrId))
+
+/** An issue as it is at this moment, or null. The copy has no descriptions, so that is only read if asked for. */
+export async function readIssue(id: string, { withDescription = false } = {}): Promise<Issue | null> {
+  const running = sync.running()
+  const issue = running?.views.issue(id)
+  if (!running || !issue) return null
+  if (!withDescription) return issue
+  const unsaved = running.copy.textOf(id)?.description
+  return { ...issue, description: unsaved ?? (await queryClient.fetchQuery({ ...issueQuery(issue.key), staleTime: 0 })).description }
+}
 
 export interface IssueDetail {
   /** As `useIssue` answers it, with what else was read. */

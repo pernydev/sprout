@@ -177,7 +177,7 @@ export function IssuePage({ address, id = address }: Pick<Opened, 'address' | 'i
   /** Says why the page stays, where leaving it would lose what was written. */
   function isHeld() {
     if (!hasDraft()) return false
-    showNote('You have not sent what you wrote. Send or clear it first.')
+    showNote('What you wrote is not saved yet. Submit or discard it first.')
     return true
   }
 

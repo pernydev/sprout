@@ -145,8 +145,7 @@ export function InboxPage() {
 
   function remove(id: string) {
     if (id === selectedId) moveTo(order[at + 1] ?? order[at - 1])
-    deleteNotification.mutate(id)
-    rememberFinal('A deleted notification cannot be brought back.')
+    deleteNotification.mutateAsync(id).catch(rememberFinal('A deleted notification cannot be brought back.'))
   }
 
   function openIssue(item: InboxItem) {
@@ -171,14 +170,12 @@ export function InboxPage() {
   }
 
   function deleteAllRead() {
-    deleteNotifications.mutate('read')
-    rememberFinal('Deleted notifications cannot be brought back.')
+    deleteNotifications.mutateAsync('read').catch(rememberFinal('Deleted notifications cannot be brought back.'))
     if (selected?.read) select(null)
   }
 
   function deleteAll() {
-    deleteNotifications.mutate('all')
-    rememberFinal('Deleted notifications cannot be brought back.')
+    deleteNotifications.mutateAsync('all').catch(rememberFinal('Deleted notifications cannot be brought back.'))
     select(null)
     setConfirmingDeleteAll(false)
   }
