@@ -549,7 +549,7 @@ export const issueLabels = pgTable(
       .notNull()
       .references(() => labels.id, { onDelete: 'cascade' }),
   },
-  (table) => [primaryKey({ columns: [table.issueId, table.labelId] })],
+  (table) => [primaryKey({ columns: [table.issueId, table.labelId] }), index().on(table.labelId)],
 )
 
 /**
