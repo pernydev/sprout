@@ -24,7 +24,7 @@ export const day = (date: number) => new Date(Date.UTC(2026, 0, date)).toISOStri
 export const team = (id: string, more = {}) => ({ id, name: `Team ${id}`, key: id.toUpperCase(), icon: 'flag', color: '#000', closeOnMerge: false, nextIssueNumber: 1, joined: true, memberIds: [], createdAt: day(1), ...more })
 export const status = (id: string, more = {}) => ({ id, name: id[0].toUpperCase() + id.slice(1).replace('_', ' '), category: id, position: 0, ...more })
 export const label = (id: string, more = {}) => ({ id, name: `Label ${id}`, ...more })
-export const member = (id: string, more = {}) => ({ id, name: `Member ${id}`, email: `${id}@example.com`, username: null, jobTitle: null, avatarUrl: null, role: 'member', joinedAt: day(1), ...more })
+export const member = (id: string, more = {}) => ({ id, name: `Member ${id}`, email: `${id}@example.com`, username: `member.${id}`, jobTitle: null, avatarUrl: null, role: 'member', joinedAt: day(1), ...more })
 export const project = (id: string, more = {}) => ({ id, name: `Project ${id}`, description: '', status: 'planned', targetDate: null, publicSince: null, createdAt: day(1), lead: null, teamIds: [], ...more })
 /** Its status is the one named like the category, unless `more` says otherwise. */
 export const issue = (id: string, more: { status?: string } & Record<string, unknown> = {}) => ({

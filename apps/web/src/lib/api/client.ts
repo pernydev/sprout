@@ -172,7 +172,7 @@ export interface WorkspaceSummary {
 
 export interface Member extends Named {
   email: string
-  username: string | null
+  username: string
   jobTitle: string | null
   /** Address of their profile picture, or null if they have none. */
   avatarUrl: string | null
@@ -183,7 +183,7 @@ export interface Member extends Named {
 export interface Profile {
   name: string
   email: string
-  username: string | null
+  username: string
   jobTitle: string | null
   avatarUrl: string | null
 }
@@ -807,7 +807,7 @@ export const api = {
   removeAvatar: () => request<Profile>('DELETE', '/account/avatar'),
   updateAccount: (input: {
     name?: string
-    username?: string | null
+    username?: string
     jobTitle?: string | null
     email?: string
     currentPassword?: string

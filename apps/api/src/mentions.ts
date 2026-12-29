@@ -10,7 +10,7 @@ const CODE = /(?<![`\\])(`+)(?!`)(?:(?!\n[ \t>]*(?:\n|[-*+][ \t]|\d+[.)][ \t]))[
 const MENTION = /(?<![a-z0-9@/])@([a-z0-9][a-z0-9._-]{2,39})(?![a-z0-9._-]|[/@][a-z0-9])/gi
 
 /** Which of these usernames a text mentions. What follows one at the end of a sentence could be part of it too. */
-function mentionedIn(text: string, usernames: Set<string | null>) {
+function mentionedIn(text: string, usernames: Set<string>) {
   const mentions = text.replace(/\r\n?/g, '\n').replace(CODE_BLOCK, '\n').replace(CODE, ' ').matchAll(MENTION)
   return new Set(
     Array.from(mentions, ([, written]) => {
@@ -33,5 +33,5 @@ export async function newlyMentioned(database: Pick<Database, 'select'>, workspa
   const usernames = new Set(members.map(({ username }) => username))
   const now = mentionedIn(text, usernames)
   const known = mentionedIn(before, usernames)
-  return members.filter(({ username }) => username && now.has(username) && !known.has(username))
+  return members.filter(({ username }) => now.has(username) && !known.has(username))
 }

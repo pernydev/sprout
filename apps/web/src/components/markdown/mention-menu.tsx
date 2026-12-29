@@ -12,9 +12,8 @@ const MAX_OPTIONS = 6
 /** Between the menu and the line it belongs to, and between it and the edges of the window. */
 const GAP = 6
 
-/** What was typed in full comes first. Those without a username come last: they are only shown so that nobody wonders where they are. */
+/** What was typed in full comes first. */
 function rank({ name, username }: Member, query: string) {
-  if (!username) return 3
   if (username === query) return 0
   return username.startsWith(query) || name.toLowerCase().startsWith(query) ? 1 : 2
 }
@@ -48,11 +47,10 @@ export function MentionMenu({ field, members }: { field: RefObject<HTMLTextAreaE
 
   const options = typed
     ? members
-        .filter(({ name, username }) => `${name} ${username ?? ''}`.toLowerCase().includes(typed.query))
+        .filter(({ name, username }) => `${name} ${username}`.toLowerCase().includes(typed.query))
         .sort((a, b) => rank(a, typed.query) - rank(b, typed.query))
         .slice(0, MAX_OPTIONS)
     : []
-  const choices = options.filter(({ username }) => username).length
   const isOpen = options.length > 0
   const at = typed?.at
 
@@ -107,7 +105,7 @@ export function MentionMenu({ field, members }: { field: RefObject<HTMLTextAreaE
   }, [field, isOpen, at, options.length])
 
   function choose({ username }: Member) {
-    if (!username || !typed) return
+    if (!typed) return
     const textarea = field.current!
     textarea.setSelectionRange(typed.at, textarea.selectionEnd)
     // Unlike setting the value, this can be undone, and counts as typing for whoever listens.
@@ -124,9 +122,8 @@ export function MentionMenu({ field, members }: { field: RefObject<HTMLTextAreaE
       if (event.key === 'Escape') {
         dismissed.current = at
         setTyped(null)
-      } else if (choices === 0) return
-      else if (event.key === 'ArrowDown') setPicked((picked + 1) % choices)
-      else if (event.key === 'ArrowUp') setPicked((picked + choices - 1) % choices)
+      } else if (event.key === 'ArrowDown') setPicked((picked + 1) % options.length)
+      else if (event.key === 'ArrowUp') setPicked((picked + options.length - 1) % options.length)
       else if (event.key === 'Enter' || event.key === 'Tab') choose(options[picked])
       else return
       event.preventDefault()
@@ -134,7 +131,7 @@ export function MentionMenu({ field, members }: { field: RefObject<HTMLTextAreaE
     }
     textarea.setAttribute('aria-autocomplete', 'list')
     textarea.setAttribute('aria-controls', id)
-    if (choices > 0) textarea.setAttribute('aria-activedescendant', `${id}-${picked}`)
+    textarea.setAttribute('aria-activedescendant', `${id}-${picked}`)
     // Before a dialog closes on Escape, or a form is sent.
     window.addEventListener('keydown', onKeyDown, true)
     return () => {
@@ -153,17 +150,16 @@ export function MentionMenu({ field, members }: { field: RefObject<HTMLTextAreaE
           key={member.id}
           id={`${id}-${index}`}
           role="option"
-          aria-selected={member.username !== null && index === picked}
-          aria-disabled={member.username === null}
+          aria-selected={index === picked}
           className={`${menuStyles.item} ${styles.item}`}
-          onPointerMove={() => member.username && setPicked(index)}
+          onPointerMove={() => setPicked(index)}
           // The cursor stays in the text.
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => choose(member)}
         >
           <Avatar name={member.name} size="sm" className={optionStyles.avatar} aria-hidden="true" />
           <span className={listStyles.label}>{member.name}</span>
-          <span className={listStyles.note}>{member.username ? `@${member.username}` : 'No username'}</span>
+          <span className={listStyles.note}>@{member.username}</span>
         </li>
       ))}
     </ul>

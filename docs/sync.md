@@ -110,7 +110,7 @@ interface Rows {
   team: { id; name; key; icon; color; closeOnMerge: boolean; nextIssueNumber: number; joined: boolean; memberIds: string[]; createdAt }
   status: { id; name; category; position: number }
   label: { id; name }
-  member: { id; name; email; username: string | null; jobTitle: string | null; avatarUrl: string | null; role: 'owner' | 'member'; joinedAt }
+  member: { id; name; email; username: string; jobTitle: string | null; avatarUrl: string | null; role: 'owner' | 'member'; joinedAt }
   project: { id; name; description; status; targetDate: string | null; publicSince: string | null; createdAt; lead: { id; name } | null; teamIds: string[] }
   issue: { id; key; teamId; title; status; statusId; priority; assigneeId: string | null; projectId: string | null; parentId: string | null; deadline: string | null; labelIds: string[]; createdAt; updatedAt }
   repository: { id; name; url: string | null; private: boolean; defaultBranch: string | null; connectionId; integration: { id; name; provider }; isRead: boolean; error: string | null }

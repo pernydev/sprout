@@ -48,7 +48,7 @@ export interface Rows {
     id: string
     name: string
     email: string
-    username: string | null
+    username: string
     jobTitle: string | null
     avatarUrl: string | null
     role: WorkspaceRole

@@ -91,19 +91,18 @@ function ProfilePicture({ name, avatarUrl }: { name: string; avatarUrl: string |
 function ProfileForm({ profile }: { profile: ProfileData }) {
   const update = useUpdateAccount()
   const [name, setName] = useState(profile.name)
-  const [username, setUsername] = useState(profile.username ?? '')
+  const [username, setUsername] = useState(profile.username)
   const [jobTitle, setJobTitle] = useState(profile.jobTitle ?? '')
   const [submitted, setSubmitted] = useState(false)
 
-  const next = { name: name.trim(), username: username.trim().toLowerCase() || null, jobTitle: jobTitle.trim() || null }
+  const next = { name: name.trim(), username: username.trim().toLowerCase(), jobTitle: jobTitle.trim() || null }
   const changed =
     next.name !== profile.name || next.username !== profile.username || next.jobTitle !== profile.jobTitle
   const errors = {
     name: next.name ? undefined : 'Enter your name.',
-    username:
-      next.username === null || USERNAME_PATTERN.test(next.username)
-        ? undefined
-        : 'Use 3 to 30 letters, digits, dots, dashes or underscores, starting with a letter or digit.',
+    username: USERNAME_PATTERN.test(next.username)
+      ? undefined
+      : 'Use 3 to 30 letters, digits, dots, dashes or underscores, starting with a letter or digit.',
   }
   const usernameTaken = update.isError && update.error instanceof ApiError && update.error.code === 'username_taken'
 
@@ -138,7 +137,7 @@ function ProfileForm({ profile }: { profile: ProfileData }) {
         autoCapitalize="none"
         spellCheck={false}
         placeholder="e.g. sam.smith"
-        hint="People mention you with it, as in @sam.smith. Optional."
+        hint="People mention you with it, as in @sam.smith."
         error={usernameTaken ? update.error.message : submitted ? errors.username : undefined}
       />
       <Field

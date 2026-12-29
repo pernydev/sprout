@@ -36,7 +36,7 @@ interface Status extends Named {
 }
 interface Member extends Named {
   email: string
-  username: string | null
+  username: string
   role: string
 }
 interface IssueSummary {

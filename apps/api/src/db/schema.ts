@@ -46,8 +46,8 @@ export const users = pgTable('users', {
   passwordHash: text(),
   /** Administrators manage the whole Sprout instance: sign-in settings and who else is one. */
   isAdmin: boolean().notNull().default(false),
-  /** A short handle chosen by the user, unique on the instance. Stored lower-cased. */
-  username: text().unique(),
+  /** A short handle, unique on the instance. Made from the name at first, and changed by the user. Stored lower-cased. */
+  username: text().notNull().unique(),
   jobTitle: text(),
   /** When the profile picture last changed; null when there is none. Also keeps its address fresh. */
   avatarUpdatedAt: timestamp({ withTimezone: true }),
