@@ -113,6 +113,8 @@ A token acts as its owner in the workspace it was created in. Requests made with
 | `PATCH /statuses/:id` | Rename a status (`name`), or move it to another `category` or `position` (its place in the list of the category, counted from 0; at the end if it is left out). The `position` that the API returns only gives the order, and can have gaps |
 | `DELETE /statuses/:id` | Delete a status. Its issues move to the first other one of the category. The last one of a category is refused with 409 |
 | `GET /labels`, `POST /labels` | List and create labels |
+| `PATCH /labels/:id` | Rename a label (`name`). Owners only |
+| `POST /labels/delete` | Delete labels (`ids`), which takes them off their issues. Those that do not exist are skipped. Owners only |
 | `GET /projects?teamId=` | List projects with their lead, teams and progress (`issueCount`, `doneCount`). With `teamId`: only projects that belong to that team or have issues in it, counting only its issues |
 | `POST /projects` | Create a project: `name`, and optionally `description`, `status`, `leadId`, `targetDate`, `teamIds` |
 | `GET /projects/:id`, `PATCH /projects/:id` | Read and change one project. `status` is `planned`, `in_progress`, `completed` or `cancelled`. `publicSince` is null unless the project is public |

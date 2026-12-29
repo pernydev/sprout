@@ -14,7 +14,7 @@ An open tab can be read without a connection. Changing something needs one: with
 | `preferences` | Only the person themselves | One row, with their id. Missing until they choose something |
 | `run` | Everyone in the workspace | Only that it changed. Pages about agents read it again from its own endpoint |
 
-An issue's description and timeline, and the top of a pull request's page, are read when someone opens them, and again when their row changes. The rest of that page, such as the conversation, the changes and the checks, and agents' logs are never synced: whether someone may read those is asked at the code host each time. Other settings, apart from the list of members, and [public pages](api.md) do not use any of this.
+An issue's description and timeline, and the top of a pull request's page, are read when someone opens them, and again when their row changes. The rest of that page, such as the conversation, the changes and the checks, and agents' logs are never synced: whether someone may read those is asked at the code host each time. Other settings, apart from members, statuses and labels, and [public pages](api.md) do not use any of this.
 
 **A row holds its own data and the ids of others, never their names.** Issues name their assignee by id, and notifications their issue. So a change to one item is one row, and the triggers of its own table are enough to notice it. The few exceptions, such as the name of a project's lead, have a trigger of their own.
 

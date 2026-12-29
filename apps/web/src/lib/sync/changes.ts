@@ -401,6 +401,21 @@ export function createChanges(copy: Copy, { send, details, findIssue, me, isOnli
       }),
 
     createLabel: (name: string): Promise<Named> => create('label', '/labels', { id: newId(), name }, { body: () => ({ name }) }),
+    renameLabel: ({ id, name }: Named): Promise<Named> =>
+      change<Named, Named>({
+        about: [id],
+        shows: { effects: [patch('label', id, () => ({ name }))] },
+        request: () => send<Named>('PATCH', `/labels/${segment(copy.real(id))}`, { name }),
+        made: (result) => ({ result }),
+      }),
+    /** They go once they are deleted: until then, the dialog that asks for it is there. */
+    deleteLabels: (ids: string[]) =>
+      change<void, void>({
+        about: ids,
+        shows: { effects: [] },
+        request: () => send('POST', '/labels/delete', { ids: ids.map(copy.real) }),
+        made: () => ({ result: undefined, effects: ids.map((id) => effect('label', id, () => undefined)) }),
+      }),
 
     /** Shows once it is saved, as does deleting one: until then, the form for it is there. */
     createStatus: (input: Pick<WorkspaceStatus, 'name' | 'category'>): Promise<WorkspaceStatus> =>

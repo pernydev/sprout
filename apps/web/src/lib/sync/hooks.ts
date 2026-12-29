@@ -7,7 +7,7 @@ import { issueQuery } from '@/lib/api/queries'
 import { queryClient } from '@/lib/query-client'
 import { useSession } from '@/lib/session'
 import type { Theme } from '@/lib/theme'
-import type { Issue, RelationType, WorkspaceStatus } from '@/lib/types'
+import type { Issue, Named, RelationType, WorkspaceStatus } from '@/lib/types'
 import { sync } from './browser'
 import type { SyncChanges } from './changes'
 import { withDetail } from './detail'
@@ -251,6 +251,9 @@ export const useSetTeamMember = (id: string) =>
   )
 export const useRemoveMember = () => useChange((changes, id: string) => changes.removeMember(id))
 export const useCreateLabel = () => useChange((changes, name: string) => changes.createLabel(name))
+export const useRenameLabel = () => useChange((changes, input: Named) => changes.renameLabel(input), 'The label could not be renamed. Try again.')
+/** Deletes labels, and takes them off every issue. */
+export const useDeleteLabels = () => useChange((changes, ids: string[]) => changes.deleteLabels(ids))
 
 export const useCreateStatus = () =>
   useChange((changes, input: Pick<WorkspaceStatus, 'name' | 'category'>) => changes.createStatus(input), 'The status could not be added. Try again.')

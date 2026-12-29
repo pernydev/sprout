@@ -477,6 +477,22 @@ describe('other changes', () => {
     assert.deepEqual([ids(), show('1', 'statusId', 'statusName')], [['later', 'soon'], ['later', 'Later']])
   })
 
+  test('labels: renamed at once and deleted once the API says so, on their issues as well', async () => {
+    const { changes, requests, views, outcome } = open({ label: [label('bug'), label('docs'), label('idea')], issue: [issue('1', { labelIds: ['bug', 'docs', 'idea'] })] })
+    const shown = () => [views.labels(), views.issue('1').labels].map((labels) => labels.map(({ name }: any) => name))
+    const before = shown()
+    const renamed = outcome(changes.renameLabel({ id: 'bug', name: 'Defect' }))
+    assert.deepEqual(shown(), before.map((names) => ['Defect', ...names.slice(1)]))
+    await settle()
+    await requests[0].refuse(refusal('name_taken', 409))
+    assert.deepEqual([(await renamed)[1].code, shown()], ['name_taken', before])
+    void changes.deleteLabels(['bug', 'docs'])
+    await settle()
+    assert.deepEqual([requests[1].path, requests[1].body, shown()], ['POST /labels/delete', { ids: ['bug', 'docs'] }, before])
+    await requests[1].answer({})
+    assert.deepEqual(shown(), before.map((names) => [names[2]]))
+  })
+
   test('a new issue without a status gets the first one that is for new issues', () => {
     const { changes, show } = open({ status: [status('b', { category: 'todo', position: 1 }), status('a', { category: 'todo' })] })
     void changes.createIssue({ id: 'x', teamId: 'eng', title: 'One' })
