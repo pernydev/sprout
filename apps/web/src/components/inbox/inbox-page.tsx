@@ -166,7 +166,7 @@ export function InboxPage() {
   }
 
   function markAllRead() {
-    markAllIssuesRead.mutate()
+    markAllIssuesRead.mutateAsync().catch(rememberFinal('Marking everything as read cannot be undone.'))
   }
 
   function deleteAllRead() {

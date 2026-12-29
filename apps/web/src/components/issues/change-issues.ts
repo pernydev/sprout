@@ -118,7 +118,8 @@ export function useChangeIssues() {
       const now = await Promise.all(changes.map(({ issue, patch }) => readIssue(issue.id, { withDescription: patch.description !== undefined })))
       const left = changes.filter((change, index) => now[index] && isAsLeft(change, now[index]))
       if (left.length > 0) sendOrAsk(left, what, last)
-      else showNote(`The ${what} was changed again since, so it stays as it is.`)
+      else if (now.some(Boolean)) showNote(`The ${what} was changed again since, so it stays as it is.`)
+      else showNote(`The ${what} cannot be put back, as the ${changes.length === 1 ? 'issue was' : 'issues were'} deleted.`)
     } catch {
       done = [...done, last]
       showFailure(`The change to the ${what} could not be undone. Try again.`)

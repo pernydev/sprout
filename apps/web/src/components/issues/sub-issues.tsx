@@ -38,15 +38,8 @@ function AttachDialog({ parent, onClose }: { parent: Issue; onClose: () => void 
         const issue = candidates.find((candidate) => candidate.id === id)!
         const { key, title, status } = parent
         const patch = { parent: { id: parent.id, key, title, status } }
-        attach.mutate(
-          { id, patch },
-          {
-            onSuccess: () => {
-              remember([{ issue, patch }], `parent of ${issue.key}`)
-              onClose()
-            },
-          },
-        )
+        const forget = remember([{ issue, patch }], `parent of ${issue.key}`)
+        attach.mutateAsync({ id, patch }, { onSuccess: onClose }).catch(() => forget(id))
       }}
     />
   )

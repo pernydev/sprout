@@ -18,6 +18,7 @@ import { useViewer } from '@/lib/session'
 import { newIssueId, useCreateIssue, useCreateLabel, useLabels, useMembers, useProjects, useStatuses, useSyncStatus, useTeams, useUpdateListedIssue } from '@/lib/sync'
 import { showFailure, showNote } from '@/lib/toasts'
 import type { Issue, IssuePriority } from '@/lib/types'
+import { useChangeIssues } from './change-issues'
 import styles from './create-issue-dialog.module.css'
 import { PRIORITY_LABEL, PriorityGlyph, StatusGlyph } from './issue-meta'
 import { type NewDraft, type RefusedIssue, changesTo, isWriting, newIssues } from './new-issues'
@@ -111,6 +112,7 @@ function CreateIssueForm({
   onDone: () => void
 }) {
   const createIssue = useCreateIssue()
+  const { rememberFinal } = useChangeIssues()
   const updateIssue = useUpdateListedIssue({ isSilent: true })
   const createLabel = useCreateLabel()
   const navigate = useNavigate()
@@ -206,7 +208,9 @@ function CreateIssueForm({
 
   /** Nobody waits for this: by the time it is done, the dialog is closed or has the next issue in it. */
   async function create(draft: NewDraft, opens: boolean) {
-    const issue = await createIssue.mutateAsync(draft)
+    const created = createIssue.mutateAsync(draft)
+    created.catch(rememberFinal('Creating an issue cannot be undone. Delete it on its page instead.'))
+    const issue = await created
     if (!opens) {
       showNote(`${issue.key} created.`, {
         label: 'Open',

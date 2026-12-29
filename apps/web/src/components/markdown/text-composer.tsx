@@ -47,11 +47,18 @@ export function TextComposer({
   note?: ReactNode
 }) {
   const [body, setBody] = useState(initial)
+  const [start, setStart] = useState(initial)
   const [isPreview, setIsPreview] = useState(false)
   const [sending, setSending] = useState<'main' | 'other' | null>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const canSend = sending === null && (allowEmpty || body.trim() !== '')
-  const isChanged = body.trim() !== initial.trim()
+  const isChanged = body.trim() !== start.trim()
+  // A new value from outside replaces the old one, unless someone is changing that.
+  if (initial !== start && !isChanged) {
+    setStart(initial)
+    setBody(initial)
+  }
+  const isOutdated = initial !== start && sending === null
   useAutoHeight(textarea, isPreview ? '' : body)
 
   // Inside the diff the field exists a moment before the line it belongs to makes room for it, and
@@ -120,6 +127,11 @@ export function TextComposer({
           />
           {members && <MentionMenu field={textarea} members={members} />}
         </>
+      )}
+      {isOutdated && (
+        <div role="status" className={styles.note}>
+          This was changed while you were writing. Saving replaces the newer version.
+        </div>
       )}
       {note && <div className={styles.note}>{note}</div>}
       <div className={`${issueStyles.bar} ${styles.bar}`}>

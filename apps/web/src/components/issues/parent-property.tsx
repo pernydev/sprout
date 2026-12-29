@@ -55,15 +55,8 @@ export function ParentProperty({ issue }: { issue: Issue }) {
   const { remember } = useChangeIssues()
 
   function change(next: IssueRef | null) {
-    update.mutate(
-      { parent: next },
-      {
-        onSuccess: () => {
-          remember([{ issue, patch: { parent: next } }], `parent of ${issue.key}`)
-          close()
-        },
-      },
-    )
+    const forget = remember([{ issue, patch: { parent: next } }], `parent of ${issue.key}`)
+    update.mutateAsync({ parent: next }, { onSuccess: close }).catch(() => forget(issue.id))
   }
 
   function close() {

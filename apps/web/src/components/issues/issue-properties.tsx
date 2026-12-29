@@ -9,10 +9,11 @@ import { Property, PropertyList, PropertySection } from '@/components/ui/propert
 import propertyStyles from '@/components/ui/property.module.css'
 import type { IssuePatch } from '@/lib/api/client'
 import { SHORTCUTS } from '@/lib/shortcuts'
-import { useCreateLabel, useCreateProject, useLabels, useProjects, useStatuses, useTeams } from '@/lib/sync'
-import type { Issue, IssueRef } from '@/lib/types'
+import { readIssue, useCreateLabel, useCreateProject, useLabels, useProjects, useStatuses, useTeams } from '@/lib/sync'
+import type { Issue, IssueRef, Named } from '@/lib/types'
 import { AgentSection } from '@/components/agents/agent-section'
 import { IssuePullRequests } from '@/components/pull-requests/issue-pull-requests'
+import { useChangeIssues } from './change-issues'
 import { PRIORITY_LABEL, PriorityGlyph, StatusGlyph, isOverdue } from './issue-meta'
 import { UnassignedMark, peopleOptions, priorityOptions, projectOptions, statusOptions } from './issue-pickers'
 import { usePeople } from './issue-fields'
@@ -60,8 +61,17 @@ export function IssueProperties({
   const projects = useProjects() ?? []
   const createLabel = useCreateLabel()
   const createProject = useCreateProject()
+  const { change } = useChangeIssues()
   const overdue = isOverdue(issue)
   const hasRelations = issue.blockedBy.length + issue.blocking.length + issue.related.length > 0
+
+  /** Puts something new on the issue once it exists. By then the issue may have been changed, or its page left. */
+  async function putOn(creating: Promise<Named>, field: string, patchOf: (now: Issue, made: Named) => IssuePatch) {
+    // The menu says so if it could not be created.
+    const made = await creating.catch(() => null)
+    const now = made && (await readIssue(issue.id))
+    if (now) change([{ issue: now, patch: patchOf(now, { id: made.id, name: made.name }) }], `${field} of ${now.key}`)
+  }
 
   return (
     <>
@@ -152,10 +162,7 @@ export function IssueProperties({
                   placeholder="New label"
                   pending={createLabel.isPending}
                   error={createLabel.error}
-                  // A new label goes onto the issue straight away.
-                  onCreate={(name) =>
-                    createLabel.mutate(name, { onSuccess: (label) => onChange({ labels: [...issue.labels, label] }) })
-                  }
+                  onCreate={(name) => void putOn(createLabel.mutateAsync(name), 'labels', ({ labels }, label) => ({ labels: [...labels, label] }))}
                 />
               }
               trigger={
@@ -202,13 +209,7 @@ export function IssueProperties({
                   placeholder="New project"
                   pending={createProject.isPending}
                   error={createProject.error}
-                  // A new project is chosen straight away.
-                  onCreate={(name) =>
-                    createProject.mutate(
-                      { name },
-                      { onSuccess: (project) => onChange({ project: { id: project.id, name: project.name } }) },
-                    )
-                  }
+                  onCreate={(name) => void putOn(createProject.mutateAsync({ name }), 'project', (_now, project) => ({ project }))}
                 />
               }
               trigger={
