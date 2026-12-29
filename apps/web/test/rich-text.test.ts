@@ -18,6 +18,8 @@ test('text that is opened and saved stays as it is', () => {
     '- one\n- two\n  - deeper\n    1. deepest\n- three',
     '3. three\n4. four',
     '- [ ] open\n- [x] done\n  - [ ] inside',
+    '1. [ ] first\n2. [x] second\n   1. [ ] inside',
+    '4. [ ] four\n5. [ ] five',
     '> quoted\n>\n> - list\n> - in it',
     '```ts title="a.ts"\nconst a = `**b**`\n\n\nend\n```',
     '| a | b | c |\n| :- | :-: | -: |\n| 1 | **2** | `x \\| y` |',

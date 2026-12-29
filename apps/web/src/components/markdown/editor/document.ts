@@ -58,7 +58,7 @@ function readList(items: ListItem[], start: number | null): JSONContent[] {
     const type = isTask ? 'taskList' : start === null ? 'bulletList' : 'orderedList'
     const blocks = readBlocks(item.children)
     const content = blocks[0]?.type === 'paragraph' ? blocks : [paragraph([]), ...blocks]
-    if (lists.at(-1)?.type !== type) lists.push({ type, content: [], ...(type === 'orderedList' && { attrs: { start: start! + index } }) })
+    if (lists.at(-1)?.type !== type) lists.push({ type, content: [], ...(start !== null && { attrs: { start: start + index } }) })
     lists.at(-1)!.content!.push(isTask ? { type: 'taskItem', attrs: { checked: item.checked }, content } : { type: 'listItem', content })
   }
   return lists
@@ -254,7 +254,7 @@ function writeBlocks(nodes: JSONContent[] = []): RootContent[] {
       case 'taskList':
       case 'orderedList': {
         const children = writeItems(node)
-        const isOrdered = node.type === 'orderedList'
+        const isOrdered = node.type === 'orderedList' || typeof node.attrs?.start === 'number'
         return children.length > 0 ? [{ type: 'list', ordered: isOrdered, start: isOrdered ? node.attrs?.start : null, spread: false, children }] : []
       }
       case 'codeBlock': {

@@ -69,7 +69,10 @@ export function CommentComposer({
   }, [about, unsent])
 
   function addFiles(event: ChangeEvent<HTMLInputElement>) {
-    editor.current?.addFiles(Array.from(event.target.files ?? []))
+    const picked = Array.from(event.target.files ?? [])
+    if (editor.current) editor.current.addFiles(picked)
+    // Without the editor there is no text yet to put them in.
+    else setFiles((current) => [...current, ...picked])
     // Picking the same file again must still fire a change.
     event.target.value = ''
   }

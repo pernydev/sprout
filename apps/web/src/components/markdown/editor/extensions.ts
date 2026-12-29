@@ -75,7 +75,17 @@ const BOXED_ITEM = `li:has(> ${CHECKBOX}, > p > ${CHECKBOX})`
 
 /** Checklists as other pages have them, and Sprout where text is only shown. */
 const checklist = [
-  TaskList.extend({ parseHTML() { return [...this.parent!()!, { tag: `ul:has(> li > ${CHECKBOX}, > li > p > ${CHECKBOX})`, priority: 60 }] } }),
+  TaskList.extend({
+    parseHTML() { return [...this.parent!()!, { tag: `:is(ul, ol):has(> li > ${CHECKBOX}, > li > p > ${CHECKBOX})`, priority: 60 }] },
+    // Checklists are shown without numbers, but a numbered one stays that in its Markdown.
+    addAttributes: () => ({
+      start: {
+        default: null,
+        parseHTML: (list) => (list instanceof HTMLOListElement ? list.start : list.dataset.start ? Number(list.dataset.start) : null),
+        renderHTML: ({ start }) => (start === null ? {} : { 'data-start': start }),
+      },
+    }),
+  }),
   TaskItem.extend({
     parseHTML() { return [...this.parent!()!, { tag: BOXED_ITEM, priority: 60 }] },
     addAttributes() {
