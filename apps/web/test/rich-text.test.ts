@@ -31,7 +31,7 @@ test('text that is opened and saved stays as it is', () => {
     'a note[^1] and [a reference][ref]\n\n[^1]: The note.\n\n[ref]: https://example.com',
     '@some_one_ and @other.person-x: snake_case_name',
     '> <details>\n> <summary>x</summary>\n> </details>\n\nend',
-    '- a\n  <div>\n  hello\n  </div>',
+    '- a\n\n  <div>\n  hello\n  </div>',
     '> a[^1]\n>\n> [^1]: one\n>     two',
     'See https://github.com/o/r/tree/main/[slug] and more.',
     '[https://example.com/\\[a\\]\\*b\\*](https://example.com/x)',
@@ -48,6 +48,25 @@ test('text that is opened and saved stays as it is', () => {
 const doc = (...content: object[]) => ({ type: 'doc', content })
 const p = (...content: object[]) => ({ type: 'paragraph', content })
 const t = (text: string, ...marks: string[]) => ({ type: 'text', text, marks: marks.map((type) => ({ type })) })
+
+test('what is in a list item stays what it is', () => {
+  for (const text of [
+    '- a\n\n  ---',
+    '- [x] a\n\n  ---\n- [ ] b',
+    '- a\n\n  3. x\n  4. y',
+    '- a [b][ref]\n\n  [ref]: https://example.com',
+    '- a\n\n  <div>\n  x\n  </div>\n\n  b',
+    '- a\n\n  > quoted\n\n  b',
+    '- a\n\n  > 3. x',
+    '- a\n  - inside\n\n  b',
+    '- a\n\n  | b |\n  | - |\n  | c |\n\n  d',
+    '- a\n\n  -',
+    '- a\n  1. b\n     - c\n\n  # d\n  e',
+  ]) {
+    assert.equal(again(text), text)
+    assert.deepEqual(readMarkdown(again(text)), readMarkdown(text))
+  }
+})
 
 test('what was typed never turns into something else', () => {
   for (const text of ['# no title', '- no list', '1. no list', '> no quote', '*no stars*', '_no_ __no__', '`no code`', '[no](link)', '<b>no</b>', '~no~', '---', '[ ] no', '&amp;', 'a\\_b', '```', '+ x', '![x](y)', '__init__', 'a_b_c'])

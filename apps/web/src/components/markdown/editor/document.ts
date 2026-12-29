@@ -279,6 +279,17 @@ const isBare = (label: string, url: string) =>
   (url === `http://${label}` && /^www\.[a-z0-9.-]*[a-z0-9]$/i.test(label)) ||
   (url === `mailto:${label}` && /^[\w.+-]+@[a-z0-9-]+(\.[a-z0-9-]*[a-z0-9])+$/i.test(label))
 
+/**
+ * Whether a block of a list item needs no empty line before it. Without one, much of what follows a line of text goes on
+ * with it instead: a rule makes it a heading, and a list that starts at 3 becomes part of it.
+ */
+function canFollow(left: Nodes, right: Nodes) {
+  if (['heading', 'code', 'thematicBreak'].includes(left.type)) return true
+  if (left.type !== 'paragraph') return false
+  if (right.type === 'list') return (!right.ordered || (right.start ?? 1) === 1) && right.children[0].children.length > 0
+  return ['heading', 'code'].includes(right.type)
+}
+
 const writer = unified()
   .use(remarkGfm, { tablePipeAlign: false })
   .use(remarkStringify, {
@@ -286,6 +297,7 @@ const writer = unified()
     rule: '-',
     listItemIndent: 'one',
     resourceLink: true,
+    join: [(left, right, parent) => (parent.type === 'listItem' && !canFollow(left, right) ? 1 : undefined)],
     handlers: {
       verbatim: ({ value }: Html) => value,
       // Sprout shows a line break wherever there is one.
