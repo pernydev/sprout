@@ -9,8 +9,8 @@ import {
   integer,
   jsonb,
   pgEnum,
-  pgTable,
   primaryKey,
+  snakeCase,
   text,
   timestamp,
   unique,
@@ -18,6 +18,8 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import type { Theme } from '../theme.ts'
+
+const pgTable = snakeCase.table
 
 const id = () => uuid().primaryKey().defaultRandom()
 const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow()
@@ -121,13 +123,13 @@ export const userIdentities = pgTable(
     subject: text().notNull(),
     createdAt: createdAt(),
   },
-  (table) => [unique().on(table.providerId, table.subject)],
+  (table) => [unique('user_identities_providerId_subject_unique').on(table.providerId, table.subject)],
 )
 
 /** A single sign-on attempt in progress, between leaving for the provider and coming back. */
 export const oidcLogins = pgTable('oidc_logins', {
   id: id(),
-  stateHash: text().notNull().unique(),
+  stateHash: text().notNull().unique('oidc_logins_stateHash_unique'),
   providerId: uuid()
     .notNull()
     .references(() => oidcProviders.id, { onDelete: 'cascade' }),
@@ -172,7 +174,7 @@ export const workspaceInvites = pgTable('workspace_invites', {
     .notNull()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
   /** SHA-256 of the token in the link; the token itself is only shown once, when created. */
-  tokenHash: text().notNull().unique(),
+  tokenHash: text().notNull().unique('workspace_invites_tokenHash_unique'),
   createdById: uuid().references(() => users.id, { onDelete: 'set null' }),
   /** What whoever uses it becomes: `member` or `guest`. */
   role: workspaceRole().notNull().default('member'),
@@ -183,7 +185,7 @@ export const workspaceInvites = pgTable('workspace_invites', {
 export const sessions = pgTable('sessions', {
   id: id(),
   /** SHA-256 of the cookie value, so a leaked database cannot be used to sign in. */
-  tokenHash: text().notNull().unique(),
+  tokenHash: text().notNull().unique('sessions_tokenHash_unique'),
   userId: uuid()
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
@@ -211,7 +213,7 @@ export const apiTokens = pgTable('api_tokens', {
   /** A label chosen by the user, e.g. the client it is for. */
   name: text().notNull(),
   /** SHA-256 of the token; the token itself is only shown once, when created. */
-  tokenHash: text().notNull().unique(),
+  tokenHash: text().notNull().unique('api_tokens_tokenHash_unique'),
   lastUsedAt: timestamp({ withTimezone: true }),
   createdAt: createdAt(),
 })
@@ -231,7 +233,7 @@ export const oauthClients = pgTable('oauth_clients', {
 /** Authorization codes: handed to an app after the user approves it, and swapped once for tokens. */
 export const oauthCodes = pgTable('oauth_codes', {
   id: id(),
-  codeHash: text().notNull().unique(),
+  codeHash: text().notNull().unique('oauth_codes_codeHash_unique'),
   clientId: uuid()
     .notNull()
     .references(() => oauthClients.id, { onDelete: 'cascade' }),
@@ -265,9 +267,9 @@ export const oauthGrants = pgTable('oauth_grants', {
   workspaceId: uuid()
     .notNull()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
-  accessTokenHash: text().notNull().unique(),
+  accessTokenHash: text().notNull().unique('oauth_grants_accessTokenHash_unique'),
   accessExpiresAt: timestamp({ withTimezone: true }).notNull(),
-  refreshTokenHash: text().notNull().unique(),
+  refreshTokenHash: text().notNull().unique('oauth_grants_refreshTokenHash_unique'),
   refreshExpiresAt: timestamp({ withTimezone: true }).notNull(),
   /** Whether the app may start runs of agents, which the user allows apart from everything else. */
   mayStartRuns: boolean().notNull().default(false),
@@ -309,7 +311,7 @@ export const integrations = pgTable(
     actionsEnabled: boolean(),
     createdAt: createdAt(),
   },
-  (table) => [unique().on(table.provider, table.baseUrl)],
+  (table) => [unique('integrations_provider_baseUrl_unique').on(table.provider, table.baseUrl)],
 )
 
 export interface ConnectionConfig {
@@ -376,7 +378,7 @@ export const connections = pgTable(
 export const connectionAttempts = pgTable('connection_attempts', {
   id: id(),
   /** SHA-256 of the value the provider sends back, which is what identifies the attempt. */
-  stateHash: text().notNull().unique(),
+  stateHash: text().notNull().unique('connection_attempts_stateHash_unique'),
   integrationId: uuid()
     .notNull()
     .references(() => integrations.id, { onDelete: 'cascade' }),
@@ -422,7 +424,7 @@ export const teams = pgTable(
     isPrivate: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
-  (table) => [unique().on(table.workspaceId, table.key)],
+  (table) => [unique('teams_workspaceId_key_unique').on(table.workspaceId, table.key)],
 )
 
 export const teamMembers = pgTable(
@@ -462,12 +464,12 @@ export const labels = pgTable(
       .references(() => workspaces.id, { onDelete: 'cascade' }),
     name: text().notNull(),
   },
-  (table) => [unique().on(table.workspaceId, table.name)],
+  (table) => [unique('labels_workspaceId_name_unique').on(table.workspaceId, table.name)],
 )
 
 /**
  * The statuses a workspace's issues can have, in order of `position` within their category. Every category has at
- * least one, and its first is the default. A trigger gives new workspaces theirs (see migration 0032).
+ * least one, and its first is the default. A trigger gives new workspaces theirs (see the migration `issue_statuses`).
  */
 export const issueStatuses = pgTable(
   'issue_statuses',
@@ -480,7 +482,7 @@ export const issueStatuses = pgTable(
     name: text().notNull(),
     position: integer().notNull(),
   },
-  (table) => [unique().on(table.workspaceId, table.name)],
+  (table) => [unique('issue_statuses_workspaceId_name_unique').on(table.workspaceId, table.name)],
 )
 
 export const projects = pgTable(
@@ -502,7 +504,7 @@ export const projects = pgTable(
     publishedById: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
-  (table) => [unique().on(table.workspaceId, table.name)],
+  (table) => [unique('projects_workspaceId_name_unique').on(table.workspaceId, table.name)],
 )
 
 /**
@@ -554,7 +556,7 @@ export const issues = pgTable(
     createdAt: createdAt(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [unique().on(table.workspaceId, table.key), index().on(table.teamId), index().on(table.projectId), index().on(table.parentId)],
+  (table) => [unique('issues_workspaceId_key_unique').on(table.workspaceId, table.key), index().on(table.teamId), index().on(table.projectId), index().on(table.parentId)],
 )
 
 export const issueLabels = pgTable(
@@ -631,7 +633,7 @@ export const issueEvents = pgTable(
     attachments: jsonb().$type<Attachment[]>().notNull().default(sql`'[]'::jsonb`),
     createdAt: createdAt(),
   },
-  (table) => [index().on(table.issueId), index().on(table.pullRequestId), unique().on(table.agentRunId, table.agentRequestId)],
+  (table) => [index().on(table.issueId), index().on(table.pullRequestId), unique('issue_events_agentRunId_agentRequestId_unique').on(table.agentRunId, table.agentRequestId)],
 )
 
 /**
@@ -750,7 +752,7 @@ export const repositories = pgTable(
     /** Also the moment from which people are told about changes. */
     createdAt: createdAt(),
   },
-  (table) => [unique().on(table.workspaceId, table.integrationId, table.hostId), index().on(table.connectionId)],
+  (table) => [unique('repositories_workspaceId_integrationId_hostId_unique').on(table.workspaceId, table.integrationId, table.hostId), index().on(table.connectionId)],
 )
 
 export const pullState = pgEnum('pull_state', ['draft', 'open', 'merged', 'closed'])
@@ -801,7 +803,7 @@ export const pullRequests = pgTable(
     /** When its details were last read. Null while only the list has been. */
     syncedAt: timestamp({ withTimezone: true }),
   },
-  (table) => [unique().on(table.repositoryId, table.number), index().on(table.repositoryId, table.headSha)],
+  (table) => [unique('pull_requests_repositoryId_number_unique').on(table.repositoryId, table.number), index().on(table.repositoryId, table.headSha)],
 )
 
 /** Which issues a pull request is about. */
@@ -841,7 +843,7 @@ export const pullRequestEvents = pgTable(
     actorName: text(),
     createdAt: createdAt(),
   },
-  (table) => [unique().on(table.pullRequestId, table.key)],
+  (table) => [unique('pull_request_events_pullRequestId_key_unique').on(table.pullRequestId, table.key)],
 )
 
 /** Files a person has marked as reviewed. The mark counts only while the file's changes stay the same. */
@@ -904,7 +906,7 @@ export const pullRequestActions = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
-    unique().on(table.userId, table.requestId),
+    unique('pull_request_actions_userId_requestId_unique').on(table.userId, table.requestId),
     index().on(table.workspaceId, table.createdAt),
     index().on(table.pullRequestId),
   ],
@@ -967,7 +969,7 @@ export const agentExcludedRepositories = pgTable(
     excludedById: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
-  (table) => [unique().on(table.workspaceId, table.integrationId, table.hostId)],
+  (table) => [unique('agent_excluded_repositories_workspaceId_integrationId_hostId_unique').on(table.workspaceId, table.integrationId, table.hostId)],
 )
 
 /** Someone's sign-in to an agent program. The credential is in a volume only that program reads, never here. */
@@ -981,7 +983,7 @@ export const agentAccounts = pgTable(
     /** Which program: `claude`. */
     provider: text().notNull(),
     /** Names the volume. Random, so that it says nothing about whose it is. */
-    volumeId: uuid().notNull().unique().defaultRandom(),
+    volumeId: uuid().notNull().unique('agent_accounts_volumeId_unique').defaultRandom(),
     /** `disconnected`, `connected` or `expired`. */
     status: text().notNull().default('disconnected'),
     /** The kind of account, as the program reports it. */
@@ -999,7 +1001,7 @@ export const agentAccounts = pgTable(
     busyUntil: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
-  (table) => [unique().on(table.userId, table.provider)],
+  (table) => [unique('agent_accounts_userId_provider_unique').on(table.userId, table.provider)],
 )
 
 export const agentRunState = pgEnum('agent_run_state', [
@@ -1100,7 +1102,7 @@ export const agentRuns = pgTable(
     endedAt: timestamp({ withTimezone: true }),
   },
   (table) => [
-    unique().on(table.starterId, table.requestId),
+    unique('agent_runs_starterId_requestId_unique').on(table.starterId, table.requestId),
     // Only one run at a time owns a set of branches. A later one may take them over.
     uniqueIndex('agent_runs_active_prefix_unique')
       .on(table.workspaceId, table.branchPrefix)
@@ -1208,7 +1210,7 @@ export const agentRunRepositories = pgTable(
     opening: text(),
     createdAt: createdAt(),
   },
-  (table) => [unique().on(table.runId, table.integrationId, table.hostId), index().on(table.repositoryId)],
+  (table) => [unique('agent_run_repositories_runId_integrationId_hostId_unique').on(table.runId, table.integrationId, table.hostId), index().on(table.repositoryId)],
 )
 
 /** A branch a run created. A run can have several in each repository, one on top of another. */
@@ -1239,7 +1241,7 @@ export const agentRunBranches = pgTable(
     pullAttempt: text(),
     createdAt: createdAt(),
   },
-  (table) => [unique().on(table.runRepositoryId, table.name), index().on(table.pullRequestId)],
+  (table) => [unique('agent_run_branches_runRepositoryId_name_unique').on(table.runRepositoryId, table.name), index().on(table.pullRequestId)],
 )
 
 /**

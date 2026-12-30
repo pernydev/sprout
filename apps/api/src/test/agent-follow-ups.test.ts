@@ -614,8 +614,8 @@ describe('who may, and when', () => {
         const queued = await row(id)
         assert.deepEqual(queued.offered, [])
         await db.update(agentRunRepositories).set({ visibility }).where(eq(agentRunRepositories.runId, id))
-        // The test database already has the DDL. Replay the actual 0026 backfill before the worker sees public.
-        const migration = await readFile(new URL('../../drizzle/0026_agent_issue_comments.sql', import.meta.url), 'utf8')
+        // The test database already has the DDL. Replay that migration's actual backfill before the worker sees public.
+        const migration = await readFile(new URL('../../drizzle/20261225144733_agent_issue_comments/migration.sql', import.meta.url), 'utf8')
         await pool.query(migration.split('--> statement-breakpoint').at(-1)!)
         steps.get(queued.input)!.unshift(comment)
       })

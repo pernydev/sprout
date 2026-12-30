@@ -19,7 +19,7 @@
     "@hono/zod-validator": "^0.9.1",
     "@modelcontextprotocol/server": "^2.6.0",
     "aws4fetch": "1.0.20",
-    "drizzle-orm": "^0.45.4",
+    "drizzle-orm": "1.0.0-rc.6",
     "hono": "^5.0.3",
     "jose": "^6.3.1",
     "pg": "^8.23.1",
@@ -29,7 +29,7 @@
     "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
-    "drizzle-kit": "^0.31.11",
+    "drizzle-kit": "1.0.0-rc.6",
     "typescript": "~7.0.2"
   }
 }

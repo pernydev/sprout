@@ -21,7 +21,7 @@ An issue's description and timeline, and the top of a pull request's page, are r
 
 ## How a change is noticed
 
-`apps/api/drizzle/0034_sync.sql` adds two tables and the triggers that fill them. `0035_sync_access.sql` and `0041_private_teams.sql` replace some of them, and `0037_issue_relations.sql` and `0038_preferences.sql` add one each.
+In `apps/api/drizzle`, the migration `sync` adds two tables and the triggers that fill them. `sync_access` and `private_teams` replace some of them, and `issue_relations` and `preferences` add one each.
 
 - `sync_heads` has one row for each workspace, with its `version`. Every transaction that changes something synced raises it by one.
 - `sync_changes` has one row for each item that ever changed, with the version of its latest change. It points at the item and holds nothing of it, so it does not grow with every edit. A deleted item keeps its row for 30 days, marked as deleted. `pruned_to` in `sync_heads` is the highest version that was removed.

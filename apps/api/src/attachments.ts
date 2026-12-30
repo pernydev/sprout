@@ -207,7 +207,7 @@ export async function releaseUploads(tx: Transaction, workspaceId: string, issue
     .where(and(isOther, like(issues.description, '%/attachments/%')))
     .unionAll(
       tx
-        .select({ text: sql<string>`${issueEvents.body}` })
+        .select({ text: sql<string>`${issueEvents.body}`.as('text') })
         .from(issueEvents)
         .innerJoin(issues, eq(issues.id, issueEvents.issueId))
         .where(and(isOther, like(issueEvents.body, '%/attachments/%'))),

@@ -287,7 +287,7 @@ describe('versions', () => {
       await tx.execute(sql`set constraints all immediate`)
       renaming = db.update(users).set({ name: 'Maxi' }).where(eq(users.id, memberId)).execute()
       const isWaiting = sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`
-      while ((await db.execute(isWaiting)).rowCount === 0) await new Promise((resolve) => setTimeout(resolve, 5))
+      while ((await db.execute<{}>(isWaiting)).rowCount === 0) await new Promise((resolve) => setTimeout(resolve, 5))
       return project.id
     })
     await renaming
